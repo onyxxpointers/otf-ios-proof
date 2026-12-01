@@ -15,7 +15,13 @@ jobs:
       - name: build
         run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
       - name: test
-        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
+        run: |
+          mkdir -p shots
+          ( for i in $(seq 1 22); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 4; done ) &
+          SHOTPID=$!
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
+          wait $SHOTPID || true
+          ls -la shots || true
       - name: extract
         run: |
           mkdir -p shots
