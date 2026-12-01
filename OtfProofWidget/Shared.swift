@@ -30,8 +30,7 @@ enum SharedStore {
 }
 
 enum LiveTimer {
-    @MainActor
-    static func start(name: String) {
+        static func start(name: String) {
         SharedStore.setTaskName(name)
         SharedStore.setStartedAt(Date())
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
@@ -41,16 +40,14 @@ enum LiveTimer {
             try? Activity<TimerAttrs>.request(attributes: attrs, content: .init(state: state, staleDate: nil), pushType: nil)
         }
     }
-    @MainActor
-    static func update(rest: Date?, paused: Bool = false) {
+        static func update(rest: Date?, paused: Bool = false) {
         SharedStore.setRestEndsAt(rest)
         let state = TimerAttrs.ContentState(startedAt: SharedStore.startedAt(), restEndsAt: rest, paused: paused)
         Task {
             for a in Activity<TimerAttrs>.activities { await a.update(.init(state: state, staleDate: nil)) }
         }
     }
-    @MainActor
-    static func stop() {
+        static func stop() {
         SharedStore.setRestEndsAt(nil)
         let state = TimerAttrs.ContentState(startedAt: SharedStore.startedAt(), restEndsAt: nil, paused: true)
         Task {
