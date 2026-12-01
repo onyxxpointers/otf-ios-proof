@@ -19,7 +19,7 @@ jobs:
       - name: extract
         run: |
           mkdir -p shots
-          xcrun xcresulttool export attachments --path TestResults.xcresult --output-dir shots || true
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shots || true
           ls -la shots || true
       - name: commit
         run: |
