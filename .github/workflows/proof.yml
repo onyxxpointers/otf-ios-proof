@@ -5,7 +5,7 @@ on:
     branches: [main]
 jobs:
   proof:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: tools
@@ -13,9 +13,9 @@ jobs:
       - name: generate
         run: xcodegen generate
       - name: build
-        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 15 Pro" -derivedDataPath build build
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
       - name: test
-        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 15 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
       - name: extract
         run: |
           mkdir -p shots
