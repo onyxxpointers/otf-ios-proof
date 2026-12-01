@@ -43,6 +43,11 @@ final class ProofTests: XCTestCase {
         a3.lifetime = .keepAlways
         add(a3)
         if plusThere {
+            Thread.sleep(forTimeInterval: 8)
+            let a3b = XCTAttachment(screenshot: springboard.screenshot())
+            a3b.name = "03b-expanded-held"
+            a3b.lifetime = .keepAlways
+            add(a3b)
             plus.tap()
             Thread.sleep(forTimeInterval: 2)
         }

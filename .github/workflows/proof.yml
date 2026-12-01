@@ -17,7 +17,7 @@ jobs:
       - name: test
         run: |
           mkdir -p shots
-          ( for i in $(seq 1 22); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 4; done ) &
+          ( for i in $(seq 1 40); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
           wait $SHOTPID || true
