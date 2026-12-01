@@ -34,7 +34,7 @@ enum LiveTimer {
         SharedStore.setTaskName(name)
         SharedStore.setStartedAt(Date())
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        if Activity<TimerAttrs>.current == nil {
+        if Activity<TimerAttrs>.activities.isEmpty {
             let attrs = TimerAttrs(taskName: name)
             let state = TimerAttrs.ContentState(startedAt: Date(), restEndsAt: nil, paused: false)
             try? Activity<TimerAttrs>.request(attributes: attrs, content: .init(state: state, staleDate: nil), pushType: nil)
