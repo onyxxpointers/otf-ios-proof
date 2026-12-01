@@ -65,6 +65,11 @@ final class ProofTests: XCTestCase {
         let islandPlus = springboard.buttons["+15 s"]
         let islandPlusThere = islandPlus.waitForExistence(timeout: 3)
         if islandPlusThere {
+            Thread.sleep(forTimeInterval: 8)
+            let a6a = XCTAttachment(screenshot: springboard.screenshot())
+            a6a.name = "06a-island-expanded-held"
+            a6a.lifetime = .keepAlways
+            add(a6a)
             islandPlus.tap()
             Thread.sleep(forTimeInterval: 1.5)
         }
