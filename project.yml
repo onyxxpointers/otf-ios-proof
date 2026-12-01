@@ -1,0 +1,56 @@
+name: OtfProof
+options:
+  bundleIdPrefix: app.otf
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+targets:
+  OtfProof:
+    type: application
+    platform: iOS
+    sources:
+      - OtfProof
+      - path: OtfProofWidget/Shared.swift
+    info:
+      path: OtfProof/Info.plist
+      properties:
+        NSSupportsLiveActivities: YES
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof
+    entitlements:
+      path: OtfProof/OtfProof.entitlements
+      properties:
+        com.apple.security.application-groups: ["group.otf.proof"]
+    dependencies:
+      - target: OtfProofWidget
+  OtfProofWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: OtfProofWidget/Shared.swift
+      - path: OtfProofWidget/LiveActivity.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.widget
+    entitlements:
+      path: OtfProofWidget/OtfProofWidget.entitlements
+      properties:
+        com.apple.security.application-groups: ["group.otf.proof"]
+  OtfProofTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [OtfProofTests]
+    dependencies:
+      - target: OtfProof
+schemes:
+  OtfProof:
+    build:
+      targets:
+        OtfProof: all
+    test:
+      targets: [OtfProofTests]

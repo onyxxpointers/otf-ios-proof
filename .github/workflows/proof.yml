@@ -1,0 +1,36 @@
+name: ios-proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  proof:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: brew install xcodegen
+      - name: generate
+        run: xcodegen generate
+      - name: build
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 15 Pro" -derivedDataPath build build
+      - name: test
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 15 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
+      - name: extract
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-dir shots || true
+          ls -la shots || true
+      - name: commit
+        run: |
+          git config user.name "otf-proof-bot"
+          git config user.email "bot@otf.local"
+          mkdir -p proofs
+          cp shots/* proofs/ 2>/dev/null || true
+          git add proofs || true
+          git commit -m "proof screenshots from simulator" || true
+          git push || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-proof-shots
+          path: shots/

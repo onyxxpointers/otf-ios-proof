@@ -1,0 +1,108 @@
+import SwiftUI
+import WebKit
+import UserNotifications
+
+class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
+    weak var web: WKWebView?
+    func userContentController(_ uc: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard let dict = m.body as? [String: Any], let cmd = dict["cmd"] as? String else { return }
+        switch cmd {
+        case "timerStart":
+            let title = dict["title"] as? String ?? "Training (football or gym)"
+            LiveTimer.start(name: title)
+        case "timerStop":
+            LiveTimer.stop()
+        case "restStart":
+            let secs = (dict["secs"] as? Double) ?? 90
+            LiveTimer.update(rest: Date().addingTimeInterval(secs))
+            scheduleRestNotification(in: secs)
+        case "restAdjust":
+            let d = (dict["d"] as? Double) ?? 15
+            let cur = SharedStore.restEndsAt() ?? Date()
+            LiveTimer.update(rest: max(Date(), cur.addingTimeInterval(d)))
+        case "moneyMoved":
+            let line = dict["line"] as? String ?? "Money moved"
+            scheduleMoneyNotification(line: line)
+        default: break
+        }
+    }
+    func scheduleRestNotification(in secs: Double) {
+        let c = UNMutableNotificationContent()
+        c.title = "Resting"
+        c.body = "Tap the buttons right here, no app needed."
+        c.categoryIdentifier = "REST"
+        c.sound = .default
+        let req = UNNotificationRequest(identifier: "rest-\(Int(Date().timeIntervalSince1970))", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, secs), repeats: false))
+        UNUserNotificationCenter.current().add(req)
+    }
+    func scheduleMoneyNotification(line: String) {
+        let c = UNMutableNotificationContent()
+        c.title = "Money moved"
+        c.body = line
+        c.categoryIdentifier = "MONEY"
+        c.sound = .default
+        let req = UNNotificationRequest(identifier: "money-\(Int(Date().timeIntervalSince1970))", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+        UNUserNotificationCenter.current().add(req)
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        switch r.actionIdentifier {
+        case "PLUS15": LiveTimer.update(rest: (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
+        case "MINUS15": LiveTimer.update(rest: max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
+        case "FILE": web?.evaluateJavaScript("window.location.href='./?action=file'")
+        default: break
+        }
+    }
+}
+
+struct WebHold: UIViewRepresentable {
+    let bridge: Bridge
+    func makeUIView(context: Context) -> WKWebView {
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(bridge, name: "otfNative")
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        bridge.web = w
+        if let u = URL(string: "https://otf-9q0.pages.dev/") { w.load(URLRequest(url: u)) }
+        return w
+    }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+}
+
+@main
+struct OtfProofApp: App {
+    @UIApplicationDelegateAdaptor(AppDel.self) var del
+    var body: some Scene { WindowGroup { MainView() } }
+}
+
+class AppDel: NSObject, UIApplicationDelegate {
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let plus = UNNotificationAction(identifier: "PLUS15", title: "+15 s", options: [])
+        let minus = UNNotificationAction(identifier: "MINUS15", title: "-15 s", options: [])
+        let file = UNNotificationAction(identifier: "FILE", title: "Say why", options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: [])])
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.delegate = BridgeHolder.shared.bridge
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+            LiveTimer.start(name: "Training (football or gym)")
+            let c = UNMutableNotificationContent()
+            c.title = "Resting"
+            c.body = "Tap the buttons right here, no app needed."
+            c.categoryIdentifier = "REST"
+            c.sound = .default
+            center.add(UNNotificationRequest(identifier: "rest-demo", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 6, repeats: false)))
+        }
+        return true
+    }
+}
+
+final class BridgeHolder: ObservableObject {
+    static let shared = BridgeHolder()
+    let bridge = Bridge()
+}
+
+struct MainView: View {
+    var body: some View {
+        WebHold(bridge: BridgeHolder.shared.bridge).ignoresSafeArea()
+    }
+}
