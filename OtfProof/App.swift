@@ -49,11 +49,11 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
         switch r.actionIdentifier {
         case "PLUS15": LiveTimer.update(rest: (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
         case "MINUS15": LiveTimer.update(rest: max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
-        case "FILE": web?.evaluateJavaScript("window.location.href='./?action=file'")
-        case "STOPTIMER": web?.evaluateJavaScript("window.location.href='./?action=stoptimer'")
-        case "PAUSETIMER": web?.evaluateJavaScript("window.location.href='./?action=pausetimer'")
-        case "LOGWATER": web?.evaluateJavaScript("window.location.href='./?action=logwater'")
-        case "DONETASK": web?.evaluateJavaScript("window.location.href='./?action=donetask'")
+        case "FILE": try? await web?.evaluateJavaScript("window.location.href='./?action=file'")
+        case "STOPTIMER": try? await web?.evaluateJavaScript("window.location.href='./?action=stoptimer'")
+        case "PAUSETIMER": try? await web?.evaluateJavaScript("window.location.href='./?action=pausetimer'")
+        case "LOGWATER": try? await web?.evaluateJavaScript("window.location.href='./?action=logwater'")
+        case "DONETASK": try? await web?.evaluateJavaScript("window.location.href='./?action=donetask'")
         default: break
         }
     }
