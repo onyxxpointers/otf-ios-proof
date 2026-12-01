@@ -50,6 +50,10 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
         case "PLUS15": LiveTimer.update(rest: (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
         case "MINUS15": LiveTimer.update(rest: max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
         case "FILE": web?.evaluateJavaScript("window.location.href='./?action=file'")
+        case "STOPTIMER": web?.evaluateJavaScript("window.location.href='./?action=stoptimer'")
+        case "PAUSETIMER": web?.evaluateJavaScript("window.location.href='./?action=pausetimer'")
+        case "LOGWATER": web?.evaluateJavaScript("window.location.href='./?action=logwater'")
+        case "DONETASK": web?.evaluateJavaScript("window.location.href='./?action=donetask'")
         default: break
         }
     }
@@ -80,7 +84,11 @@ class AppDel: NSObject, UIApplicationDelegate {
         let plus = UNNotificationAction(identifier: "PLUS15", title: "+15 s", options: [])
         let minus = UNNotificationAction(identifier: "MINUS15", title: "-15 s", options: [])
         let file = UNNotificationAction(identifier: "FILE", title: "Say why", options: [])
-        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: [])])
+        let stop = UNNotificationAction(identifier: "STOPTIMER", title: "Stop and log", options: [])
+        let pause = UNNotificationAction(identifier: "PAUSETIMER", title: "Pause", options: [])
+        let glass = UNNotificationAction(identifier: "LOGWATER", title: "Log a glass", options: [])
+        let done = UNNotificationAction(identifier: "DONETASK", title: "Mark done", options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: [])])
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         center.delegate = BridgeHolder.shared.bridge
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
