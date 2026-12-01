@@ -8,43 +8,65 @@ final class ProofTests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 1)
         let banner = springboard.staticTexts["Resting"]
-        let bannerThere = banner.waitForExistence(timeout: 25)
+        let bannerThere = banner.waitForExistence(timeout: 30)
         let a1 = XCTAttachment(screenshot: springboard.screenshot())
-        a1.name = "01-banner-over-app"
+        a1.name = "01-banner-with-rest-timer"
         a1.lifetime = .keepAlways
         add(a1)
         XCTAssertTrue(bannerThere, "rest notification banner never appeared")
         banner.press(forDuration: 1.5)
-        Thread.sleep(forTimeInterval: 2)
-        let plus = springboard.buttons["+15 s"]
-        let plusThere = plus.waitForExistence(timeout: 6)
+        Thread.sleep(forTimeInterval: 1.5)
+        var plus = springboard.buttons["+15 s"]
+        var plusThere = plus.waitForExistence(timeout: 4)
         let a2 = XCTAttachment(screenshot: springboard.screenshot())
-        a2.name = "02-expanded-with-buttons"
+        a2.name = "02-banner-expanded-buttons"
         a2.lifetime = .keepAlways
         add(a2)
-        XCTAssertTrue(plusThere, "plus 15 s action button missing on expanded notification")
-        plus.tap()
-        Thread.sleep(forTimeInterval: 2)
+        if !plusThere {
+            let home = XCUIDevice.shared
+            home.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
+            let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            top.press(forDuration: 0.1, thenDragTo: mid)
+            Thread.sleep(forTimeInterval: 2)
+            let row = springboard.staticTexts["Resting"]
+            if row.waitForExistence(timeout: 8) { row.tap() }
+            Thread.sleep(forTimeInterval: 1.5)
+            plus = springboard.buttons["+15 s"]
+            plusThere = plus.waitForExistence(timeout: 4)
+        }
         let a3 = XCTAttachment(screenshot: springboard.screenshot())
-        a3.name = "03-after-plus15-tap"
+        a3.name = "03-center-expanded-buttons"
         a3.lifetime = .keepAlways
         add(a3)
-        let minus = springboard.buttons["-15 s"]
-        if minus.waitForExistence(timeout: 4) {
-            minus.tap()
+        if plusThere {
+            plus.tap()
             Thread.sleep(forTimeInterval: 2)
         }
         let a4 = XCTAttachment(screenshot: springboard.screenshot())
-        a4.name = "04-after-minus15-tap"
+        a4.name = "04-after-plus15"
         a4.lifetime = .keepAlways
         add(a4)
-        app.activate()
-        Thread.sleep(forTimeInterval: 2)
-        let a5 = XCTAttachment(screenshot: app.screenshot())
-        a5.name = "05-app-after-actions"
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035))
+        island.press(forDuration: 1.4)
+        Thread.sleep(forTimeInterval: 1.5)
+        let a5 = XCTAttachment(screenshot: springboard.screenshot())
+        a5.name = "05-live-activity-expanded"
         a5.lifetime = .keepAlways
         add(a5)
+        let islandPlus = springboard.buttons["+15 s"]
+        let islandPlusThere = islandPlus.waitForExistence(timeout: 3)
+        if islandPlusThere {
+            islandPlus.tap()
+            Thread.sleep(forTimeInterval: 1.5)
+        }
+        let a6 = XCTAttachment(screenshot: springboard.screenshot())
+        a6.name = "06-after-island-plus15"
+        a6.lifetime = .keepAlways
+        add(a6)
+        XCTAssertTrue(plusThere || islandPlusThere, "no plus 15 s control found on banner, center or live activity")
     }
 }

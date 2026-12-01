@@ -93,12 +93,14 @@ class AppDel: NSObject, UIApplicationDelegate {
         center.delegate = BridgeHolder.shared.bridge
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             LiveTimer.start(name: "Training (football or gym)")
-            let c = UNMutableNotificationContent()
-            c.title = "Resting"
-            c.body = "Tap the buttons right here, no app needed."
-            c.categoryIdentifier = "REST"
-            c.sound = .default
-            center.add(UNNotificationRequest(identifier: "rest-demo", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 6, repeats: false)))
+            for (i, delay) in [6.0, 16.0, 26.0, 36.0].enumerated() {
+                let c = UNMutableNotificationContent()
+                c.title = "Resting"
+                c.body = "Tap the buttons right here, no app needed."
+                c.categoryIdentifier = "REST"
+                c.sound = .default
+                center.add(UNNotificationRequest(identifier: "rest-demo-\(i)", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
+            }
         }
         return true
     }
