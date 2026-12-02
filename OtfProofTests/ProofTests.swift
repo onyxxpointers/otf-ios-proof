@@ -63,18 +63,20 @@ final class ProofTests: XCTestCase {
         a4.name = "04-after-plus15"
         a4.lifetime = .keepAlways
         add(a4)
-        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035))
-        island.press(forDuration: 1.4)
-        Thread.sleep(forTimeInterval: 1.5)
-        let a5 = XCTAttachment(screenshot: springboard.screenshot())
-        a5.name = "05-live-activity-expanded"
-        a5.lifetime = .keepAlways
-        add(a5)
+        let island = springboard.staticTexts["OTF"]
+        if island.waitForExistence(timeout: 10) {
+            island.press(forDuration: 2.0)
+            Thread.sleep(forTimeInterval: 2)
+        } else {
+            let coord = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.045))
+            coord.press(forDuration: 2.0)
+            Thread.sleep(forTimeInterval: 2)
+        }
         let islandPlus = springboard.buttons["+15 s"]
-        let islandPlusThere = islandPlus.waitForExistence(timeout: 3)
+        let islandPlusThere = islandPlus.waitForExistence(timeout: 4)
         hostShot("h04-island-expanded", springboard)
         if islandPlusThere {
-            Thread.sleep(forTimeInterval: 8)
+            Thread.sleep(forTimeInterval: 10)
             hostShot("h05-island-held", springboard)
             let a6a = XCTAttachment(screenshot: springboard.screenshot())
             a6a.name = "06a-island-expanded-held"
