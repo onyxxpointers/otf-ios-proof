@@ -1,6 +1,12 @@
 import XCTest
 
 final class ProofTests: XCTestCase {
+    func hostShot(_ name: String, _ app: XCUIApplication) {
+        let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("..").appendingPathComponent("host-shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let data = app.screenshot().pngRepresentation
+        try? data.write(to: dir.appendingPathComponent(name + ".png"))
+    }
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
         app.launch()
@@ -15,11 +21,13 @@ final class ProofTests: XCTestCase {
         a1.name = "01-banner-with-rest-timer"
         a1.lifetime = .keepAlways
         add(a1)
+        hostShot("h01-banner", springboard)
         XCTAssertTrue(bannerThere, "rest notification banner never appeared")
         banner.press(forDuration: 1.5)
         Thread.sleep(forTimeInterval: 1.5)
         var plus = springboard.buttons["+15 s"]
         var plusThere = plus.waitForExistence(timeout: 4)
+        hostShot("h02-banner-expanded", springboard)
         let a2 = XCTAttachment(screenshot: springboard.screenshot())
         a2.name = "02-banner-expanded-buttons"
         a2.lifetime = .keepAlways
@@ -64,8 +72,10 @@ final class ProofTests: XCTestCase {
         add(a5)
         let islandPlus = springboard.buttons["+15 s"]
         let islandPlusThere = islandPlus.waitForExistence(timeout: 3)
+        hostShot("h04-island-expanded", springboard)
         if islandPlusThere {
             Thread.sleep(forTimeInterval: 8)
+            hostShot("h05-island-held", springboard)
             let a6a = XCTAttachment(screenshot: springboard.screenshot())
             a6a.name = "06a-island-expanded-held"
             a6a.lifetime = .keepAlways
@@ -73,6 +83,7 @@ final class ProofTests: XCTestCase {
             islandPlus.tap()
             Thread.sleep(forTimeInterval: 1.5)
         }
+        hostShot("h06-after-tap", springboard)
         let a6 = XCTAttachment(screenshot: springboard.screenshot())
         a6.name = "06-after-island-plus15"
         a6.lifetime = .keepAlways

@@ -25,6 +25,7 @@ jobs:
       - name: extract
         run: |
           mkdir -p shots
+          cp host-shots/*.png shots/ 2>/dev/null || true
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shots || true
           ls -la shots || true
       - name: commit
