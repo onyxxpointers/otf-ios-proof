@@ -35,18 +35,25 @@ final class ProofTests: XCTestCase {
         a2.lifetime = .keepAlways
         add(a2)
         if !plusThere {
-            let home = XCUIDevice.shared
-            home.press(.home)
+            let top2 = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
+            let mid2 = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+            top2.press(forDuration: 0.8, thenDragTo: mid2)
             Thread.sleep(forTimeInterval: 2)
-            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
-            let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            top.press(forDuration: 0.1, thenDragTo: mid)
-            Thread.sleep(forTimeInterval: 2)
+            for i in 0...3 {
+                hostShot("h07-center-\(i)", springboard)
+                Thread.sleep(forTimeInterval: 1)
+            }
             let row = springboard.staticTexts["Resting"]
-            if row.waitForExistence(timeout: 8) { row.tap() }
-            Thread.sleep(forTimeInterval: 1.5)
-            plus = springboard.buttons["+15 s"]
-            plusThere = plus.waitForExistence(timeout: 4)
+            if row.waitForExistence(timeout: 6) {
+                row.press(forDuration: 1.5)
+                Thread.sleep(forTimeInterval: 1.5)
+                for i in 0...3 {
+                    hostShot("h08-row-expanded-\(i)", springboard)
+                    Thread.sleep(forTimeInterval: 1)
+                }
+                plus = springboard.buttons["+15 s"]
+                plusThere = plus.waitForExistence(timeout: 4)
+            }
         }
         let a3 = XCTAttachment(screenshot: springboard.screenshot())
         a3.name = "03-center-expanded-buttons"
@@ -92,6 +99,11 @@ final class ProofTests: XCTestCase {
         a6.name = "06-after-island-plus15"
         a6.lifetime = .keepAlways
         add(a6)
+        let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
+        _ = try await RestPlus15().perform()
+        Thread.sleep(forTimeInterval: 1)
+        let after = SharedStore.restEndsAt() ?? Date()
+        XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
         XCTAssertTrue(plusThere || islandPlusThere, "no plus 15 s control found on banner, center or live activity")
     }
 }
