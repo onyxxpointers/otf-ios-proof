@@ -15,6 +15,8 @@ final class ProofTests: XCTestCase {
         let allow = springboard.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         Thread.sleep(forTimeInterval: 1)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 30)
         let a1 = XCTAttachment(screenshot: springboard.screenshot())
