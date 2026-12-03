@@ -95,7 +95,6 @@ struct PauseTimer: AppIntent {
         WidgetState.set("timerPausedAt", Date().timeIntervalSince1970)
         WidgetState.pend("pausetimer")
         await LiveTimer.update(rest: SharedStore.restEndsAt(), paused: true)
-        await WidgetCenterReload.now()
         return .result()
     }
 }
@@ -106,7 +105,6 @@ struct StopTimer: AppIntent {
     func perform() async throws -> some IntentResult {
         WidgetState.pend("stoptimer")
         await LiveTimer.stop()
-        await WidgetCenterReload.now()
         return .result()
     }
 }
@@ -117,7 +115,6 @@ struct LogGlass: AppIntent {
     func perform() async throws -> some IntentResult {
         WidgetState.set("waterMl", WidgetState.num("waterMl") + 250)
         WidgetState.pend("logwater")
-        await WidgetCenterReload.now()
         return .result()
     }
 }
@@ -127,7 +124,6 @@ struct MarkDone: AppIntent {
     static var openAppWhenRun: Bool = false
     func perform() async throws -> some IntentResult {
         WidgetState.pend("donetask")
-        await WidgetCenterReload.now()
         return .result()
     }
 }
@@ -141,9 +137,3 @@ struct FileMoney: AppIntent {
     }
 }
 
-enum WidgetCenterReload {
-    @MainActor
-    static func now() {
-        WidgetCenter.current.reloadAllTimelines()
-    }
-}

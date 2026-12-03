@@ -10,8 +10,8 @@ struct ControlsProvider: TimelineProvider {
     func placeholder(in context: Context) -> ControlsEntry { ControlsEntry(date: Date()) }
     func getSnapshot(in context: Context, completion: @escaping (ControlsEntry) -> Void) { completion(ControlsEntry(date: Date())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<ControlsEntry>) -> Void) {
-        let entries = (0..<12).map { ControlsEntry(date: Date().addingTimeInterval(Double($0) * 30)) }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        let entries = [ControlsEntry(date: Date())]
+        completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(10))))
     }
 }
 
