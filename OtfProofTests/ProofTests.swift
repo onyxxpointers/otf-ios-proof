@@ -95,6 +95,23 @@ final class ProofTests: XCTestCase {
             Thread.sleep(forTimeInterval: 1.5)
         }
         hostShot("h06-after-tap", springboard)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
+        Thread.sleep(forTimeInterval: 2)
+        hostShot("h09-jiggle-or-menu", springboard)
+        let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
+        if addBtn.waitForExistence(timeout: 4) { addBtn.tap() }
+        Thread.sleep(forTimeInterval: 2)
+        let searchField = springboard.textFields.firstMatch
+        if searchField.waitForExistence(timeout: 5) { searchField.tap(); searchField.typeText("OtfProof") }
+        Thread.sleep(forTimeInterval: 3)
+        hostShot("h10-widget-gallery", springboard)
+        let addWidget = springboard.buttons["Add Widget"]
+        if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
+        Thread.sleep(forTimeInterval: 3)
+        hostShot("h11-home-with-widget", springboard)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        hostShot("h12-home-final", springboard)
         let a6 = XCTAttachment(screenshot: springboard.screenshot())
         a6.name = "06-after-island-plus15"
         a6.lifetime = .keepAlways
