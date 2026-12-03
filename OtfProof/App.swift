@@ -10,8 +10,27 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
         case "timerStart":
             let title = dict["title"] as? String ?? "Training (football or gym)"
             LiveTimer.start(name: title)
+            WidgetState.set("timerRunning", true)
+            WidgetState.set("timerTitle", title)
+            WidgetState.set("timerStartedAt", Date().timeIntervalSince1970)
+            WidgetState.set("timerPausedAt", nil)
+            WidgetCenterReload.now()
         case "timerStop":
             LiveTimer.stop()
+            WidgetState.set("timerRunning", false)
+            WidgetCenterReload.now()
+        case "timerPause":
+            WidgetState.set("timerPausedAt", Date().timeIntervalSince1970)
+            WidgetCenterReload.now()
+        case "waterLog":
+            WidgetState.set("waterMl", (dict["ml"] as? Double) ?? 0)
+            WidgetCenterReload.now()
+        case "taskDone":
+            WidgetState.set("topMit", (dict["next"] as? String) ?? "")
+            WidgetCenterReload.now()
+        case "moneyLine":
+            WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")
+            WidgetCenterReload.now()
         case "restStart":
             let secs = (dict["secs"] as? Double) ?? 90
             LiveTimer.update(rest: Date().addingTimeInterval(secs))
@@ -79,6 +98,16 @@ struct OtfProofApp: App {
 }
 
 class AppDel: NSObject, UIApplicationDelegate {
+    func applicationDidBecomeActive(_ a: UIApplication) {
+        let cmd = WidgetState.str("pendingCmd")
+        if !cmd.isEmpty {
+            WidgetState.set("pendingCmd", nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let js = "window.location.href='./?action=" + cmd + "'"
+                Task { @MainActor in try? await BridgeHolder.shared.bridge.web?.evaluateJavaScript(js) }
+            }
+        }
+    }
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         let plus = UNNotificationAction(identifier: "PLUS15", title: "+15 s", options: [])

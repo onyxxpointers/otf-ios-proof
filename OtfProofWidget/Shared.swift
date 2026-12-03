@@ -1,6 +1,7 @@
 import Foundation
 import ActivityKit
 import AppIntents
+import WidgetKit
 
 struct TimerAttrs: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
@@ -75,5 +76,74 @@ struct RestMinus15: AppIntent {
         let cur = SharedStore.restEndsAt() ?? Date()
         await LiveTimer.update(rest: max(Date(), cur.addingTimeInterval(-15)))
         return .result()
+    }
+}
+
+enum WidgetState {
+    static var d: UserDefaults? { SharedStore.suite }
+    static func set(_ key: String, _ v: Any?) { if let v { d?.set(v, forKey: key) } else { d?.removeObject(forKey: key) } }
+    static func str(_ key: String) -> String { d?.string(forKey: key) ?? "" }
+    static func num(_ key: String) -> Double { d?.double(forKey: key) ?? 0 }
+    static func bool(_ key: String) -> Bool { d?.bool(forKey: key) ?? false }
+    static func pend(_ cmd: String) { set("pendingCmd", cmd) }
+}
+
+struct PauseTimer: AppIntent {
+    static var title: LocalizedStringResource = "Pause timer"
+    static var openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult {
+        WidgetState.set("timerPausedAt", Date().timeIntervalSince1970)
+        WidgetState.pend("pausetimer")
+        await LiveTimer.update(rest: SharedStore.restEndsAt(), paused: true)
+        WidgetCenterReload.now()
+        return .result()
+    }
+}
+
+struct StopTimer: AppIntent {
+    static var title: LocalizedStringResource = "Stop and log"
+    static var openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult {
+        WidgetState.pend("stoptimer")
+        await LiveTimer.stop()
+        WidgetCenterReload.now()
+        return .result()
+    }
+}
+
+struct LogGlass: AppIntent {
+    static var title: LocalizedStringResource = "Log a glass"
+    static var openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult {
+        WidgetState.set("waterMl", WidgetState.num("waterMl") + 250)
+        WidgetState.pend("logwater")
+        WidgetCenterReload.now()
+        return .result()
+    }
+}
+
+struct MarkDone: AppIntent {
+    static var title: LocalizedStringResource = "Mark done"
+    static var openAppWhenRun: Bool = false
+    func perform() async throws -> some IntentResult {
+        WidgetState.pend("donetask")
+        WidgetCenterReload.now()
+        return .result()
+    }
+}
+
+struct FileMoney: AppIntent {
+    static var title: LocalizedStringResource = "File it"
+    static var openAppWhenRun: Bool = true
+    func perform() async throws -> some IntentResult {
+        WidgetState.pend("file")
+        return .result()
+    }
+}
+
+enum WidgetCenterReload {
+    @MainActor
+    static func now() {
+        WidgetKit.WidgetCenter.current.reloadAllTimelines()
     }
 }

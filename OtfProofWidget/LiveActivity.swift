@@ -61,5 +61,6 @@ struct OtfLiveActivity: Widget {
 struct OtfProofWidgetBundle: WidgetBundle {
     var body: some Widget {
         OtfLiveActivity()
+        ControlsWidget()
     }
 }

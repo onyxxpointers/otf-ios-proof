@@ -39,6 +39,7 @@ targets:
     sources:
       - path: OtfProofWidget/Shared.swift
       - path: OtfProofWidget/LiveActivity.swift
+      - path: OtfProofWidget/ControlsWidget.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.widget
