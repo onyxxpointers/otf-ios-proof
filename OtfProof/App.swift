@@ -14,23 +14,17 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
             WidgetState.set("timerTitle", title)
             WidgetState.set("timerStartedAt", Date().timeIntervalSince1970)
             WidgetState.set("timerPausedAt", nil)
-            WidgetCenterReload.now()
         case "timerStop":
             LiveTimer.stop()
             WidgetState.set("timerRunning", false)
-            WidgetCenterReload.now()
         case "timerPause":
             WidgetState.set("timerPausedAt", Date().timeIntervalSince1970)
-            WidgetCenterReload.now()
         case "waterLog":
             WidgetState.set("waterMl", (dict["ml"] as? Double) ?? 0)
-            WidgetCenterReload.now()
         case "taskDone":
             WidgetState.set("topMit", (dict["next"] as? String) ?? "")
-            WidgetCenterReload.now()
         case "moneyLine":
             WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")
-            WidgetCenterReload.now()
         case "restStart":
             let secs = (dict["secs"] as? Double) ?? 90
             LiveTimer.update(rest: Date().addingTimeInterval(secs))
