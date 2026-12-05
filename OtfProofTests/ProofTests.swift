@@ -16,8 +16,33 @@ final class ProofTests: XCTestCase {
         return d
     }
     func shot(_ name: String) {
-        sh(["/usr/bin/xcrun", "simctl", "io", "booted", "screenshot", shotDir() + "/" + name + ".png"])
+        let dir = shotDir()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "xcrun simctl io booted screenshot '" + dir + "/" + name + ".png'"]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        var code: Int32 = -1
+        do { try p.run(); p.waitUntilExit(); code = p.terminationStatus } catch { code = -2 }
+        let line = (name + " exit=" + String(code) + "\n").data(using: .utf8) ?? Data()
+        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
         Thread.sleep(forTimeInterval: 0.6)
+    }
+    func dismissAlerts(_ springboard: XCUIApplication) {
+        for _ in 0...5 {
+            let allow = springboard.buttons["Allow"]
+            if allow.waitForExistence(timeout: 2) {
+                allow.tap()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            if springboard.staticTexts["Would Like to Send You Notifications"].waitForExistence(timeout: 1) {
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.593)).tap()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            break
+        }
     }
     func lockSim() {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
@@ -29,13 +54,10 @@ final class ProofTests: XCTestCase {
         app.launch()
         Thread.sleep(forTimeInterval: 3)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for _ in 0...3 {
-            let allow = springboard.buttons["Allow"]
-            if allow.waitForExistence(timeout: 2) { allow.tap() } else { break }
-            Thread.sleep(forTimeInterval: 1)
-        }
+        dismissAlerts(springboard)
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
+        dismissAlerts(springboard)
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 40)
@@ -85,6 +107,7 @@ final class ProofTests: XCTestCase {
         }
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
+        dismissAlerts(springboard)
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
         let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         top.press(forDuration: 0.1, thenDragTo: mid)
