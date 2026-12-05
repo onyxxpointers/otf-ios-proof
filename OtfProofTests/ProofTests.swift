@@ -28,20 +28,24 @@ final class ProofTests: XCTestCase {
         if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
         Thread.sleep(forTimeInterval: 0.6)
     }
-    func dismissAlerts(_ springboard: XCUIApplication) {
-        for _ in 0...5 {
+    func clearAlert(_ springboard: XCUIApplication, _ seconds: Double) {
+        let deadline = Date().addingTimeInterval(seconds)
+        var misses = 0
+        while Date() < deadline && misses < 4 {
             let allow = springboard.buttons["Allow"]
-            if allow.waitForExistence(timeout: 2) {
+            if allow.waitForExistence(timeout: 1) {
                 allow.tap()
+                misses = 0
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
             if springboard.staticTexts["Would Like to Send You Notifications"].waitForExistence(timeout: 1) {
-                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.593)).tap()
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.59)).tap()
+                misses = 0
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
-            break
+            misses += 1
         }
     }
     func lockSim() {
@@ -52,12 +56,11 @@ final class ProofTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
         app.launch()
-        Thread.sleep(forTimeInterval: 3)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        dismissAlerts(springboard)
+        clearAlert(springboard, 12)
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
-        dismissAlerts(springboard)
+        clearAlert(springboard, 6)
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 40)
@@ -74,6 +77,7 @@ final class ProofTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("03-banner-after-plus15")
             }
+            clearAlert(springboard, 4)
         }
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
@@ -91,6 +95,7 @@ final class ProofTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 2)
         }
+        clearAlert(springboard, 4)
         lockSim()
         shot("06-lock-list")
         let lockRow = springboard.staticTexts["Resting"]
@@ -107,7 +112,7 @@ final class ProofTests: XCTestCase {
         }
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
-        dismissAlerts(springboard)
+        clearAlert(springboard, 4)
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
         let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         top.press(forDuration: 0.1, thenDragTo: mid)
@@ -127,6 +132,7 @@ final class ProofTests: XCTestCase {
         }
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
+        clearAlert(springboard, 4)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
         let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
