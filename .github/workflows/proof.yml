@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+concurrency:
+  group: ios-proof
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -16,6 +19,15 @@ jobs:
         run: xcodegen generate
       - name: build
         run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
+      - name: preinstall
+        run: |
+          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
+          echo "app: $APP"
+          xcrun simctl install booted "$APP" || true
+          xcrun simctl privacy booted grant notifications app.otf.proof || true
+          xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - name: test
         continue-on-error: true
         run: |
