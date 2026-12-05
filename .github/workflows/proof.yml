@@ -16,12 +16,20 @@ jobs:
         run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
       - name: test
         run: |
-          mkdir -p shots
+          mkdir -p shots host-shots
+          export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
           ( for i in $(seq 1 40); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
           wait $SHOTPID || true
-          ls -la shots || true
+          ls -la shots host-shots || true
+      - name: ipa
+        run: |
+          xcodebuild archive -project OtfProof.xcodeproj -scheme OtfProof -destination "generic/platform=iOS" -archivePath build/OtfProof.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" || true
+          mkdir -p ipa/Payload
+          cp -R build/OtfProof.xcarchive/Products/Applications/OtfProof.app ipa/Payload/ 2>/dev/null || true
+          cd ipa && zip -qr ../OtfProof-unsigned.ipa Payload || true
+          ls -la .. || true
       - name: lockshot
         run: |
           osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Lock" of menu "Device" of menu bar 1' || true
@@ -47,3 +55,7 @@ jobs:
         with:
           name: ios-proof-shots
           path: shots/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OtfProof-unsigned-ipa
+          path: OtfProof-unsigned.ipa
