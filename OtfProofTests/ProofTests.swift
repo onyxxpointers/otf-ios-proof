@@ -13,8 +13,15 @@ final class ProofTests: XCTestCase {
         app.launch()
         Thread.sleep(forTimeInterval: 3)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        for _ in 0...4 {
+            let allow = springboard.buttons["Allow"]
+            if allow.waitForExistence(timeout: 3) {
+                allow.tap()
+            } else if springboard.staticTexts["Would Like to Send You Notifications"].waitForExistence(timeout: 1) {
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.593)).tap()
+            } else { break }
+            Thread.sleep(forTimeInterval: 1)
+        }
         Thread.sleep(forTimeInterval: 1)
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
