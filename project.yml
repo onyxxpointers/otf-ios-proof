@@ -50,7 +50,9 @@ targets:
   OtfProofTests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [OtfProofTests]
+    sources:
+      - OtfProofTests
+      - path: OtfProofWidget/Shared.swift
     dependencies:
       - target: OtfProof
 schemes:
