@@ -32,6 +32,13 @@ final class ProofTests: XCTestCase {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
     }
+    func ensureHome(_ springboard: XCUIApplication) {
+        for _ in 0...4 {
+            if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { return }
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+        }
+    }
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
         app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
@@ -39,10 +46,8 @@ final class ProofTests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
         Thread.sleep(forTimeInterval: 2)
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 1.5)
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 12)
+        ensureHome(springboard)
+        Thread.sleep(forTimeInterval: 10)
         shot("00-home-before")
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
         let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
@@ -52,8 +57,7 @@ final class ProofTests: XCTestCase {
         let ncRow = springboard.staticTexts["Resting"]
         var ncThere = ncRow.waitForExistence(timeout: 20)
         if !ncThere {
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 2)
+            ensureHome(springboard)
             top.press(forDuration: 0.1, thenDragTo: mid)
             Thread.sleep(forTimeInterval: 2)
             ncThere = ncRow.waitForExistence(timeout: 10)
@@ -71,8 +75,7 @@ final class ProofTests: XCTestCase {
                 shot("03-nc-after-plus15")
             }
         }
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 2)
+        ensureHome(springboard)
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
         if island.waitForExistence(timeout: 8) {
@@ -86,8 +89,7 @@ final class ProofTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("05-island-after-plus15")
             }
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 2)
+            ensureHome(springboard)
         }
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
@@ -101,7 +103,7 @@ final class ProofTests: XCTestCase {
         let addWidget = springboard.buttons["Add Widget"]
         if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
         Thread.sleep(forTimeInterval: 3)
-        XCUIDevice.shared.press(.home)
+        ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("07-home-with-widget")
         lockSim()
