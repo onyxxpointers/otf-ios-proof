@@ -16,7 +16,7 @@ jobs:
         run: xcodegen generate
       - name: build
         run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
-      - name: test      - name: test
+      - name: test
         run: |
           mkdir -p shots host-shots
           export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
@@ -25,13 +25,6 @@ jobs:
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test || true
           wait $SHOTPID || true
           ls -la shots host-shots || true
-      - name: ipa
-        run: |
-          xcodebuild archive -project OtfProof.xcodeproj -scheme OtfProof -destination "generic/platform=iOS" -archivePath build/OtfProof.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" || true
-          mkdir -p ipa/Payload
-          cp -R build/OtfProof.xcarchive/Products/Applications/OtfProof.app ipa/Payload/ 2>/dev/null || true
-          cd ipa && zip -qr ../OtfProof-unsigned.ipa Payload || true
-          ls -la .. || true
       - name: simshots
         run: |
           mkdir -p shots
@@ -45,6 +38,13 @@ jobs:
           for i in 1 2 3 4 5 6; do sleep 6; xcrun simctl io booted screenshot shots/live-$(printf %02d $i).png || true; done
           xcrun simctl terminate booted app.otf.proof || true
           ls -la shots || true
+      - name: ipa
+        run: |
+          xcodebuild archive -project OtfProof.xcodeproj -scheme OtfProof -destination "generic/platform=iOS" -archivePath build/OtfProof.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" || true
+          mkdir -p ipa/Payload
+          cp -R build/OtfProof.xcarchive/Products/Applications/OtfProof.app ipa/Payload/ 2>/dev/null || true
+          cd ipa && zip -qr ../OtfProof-unsigned.ipa Payload || true
+          ls -la .. || true
       - name: lockshot
         run: |
           osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Lock" of menu "Device" of menu bar 1' || true
