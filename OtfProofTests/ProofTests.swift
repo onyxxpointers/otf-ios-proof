@@ -36,7 +36,7 @@ final class ProofTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
         app.launch()
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 8)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 12)
