@@ -36,8 +36,9 @@ final class ProofTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
         app.launch()
-        Thread.sleep(forTimeInterval: 8)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
+        Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 12)
         shot("00-home-before")
