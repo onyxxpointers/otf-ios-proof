@@ -10,6 +10,7 @@ final class ProofTests: XCTestCase {
     }
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
+        app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
         app.launch()
         Thread.sleep(forTimeInterval: 3)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
