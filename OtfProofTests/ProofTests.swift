@@ -40,6 +40,8 @@ final class ProofTests: XCTestCase {
         _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
         Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 1.5)
+        XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 12)
         shot("00-home-before")
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
@@ -48,7 +50,14 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         shot("01-nc")
         let ncRow = springboard.staticTexts["Resting"]
-        let ncThere = ncRow.waitForExistence(timeout: 20)
+        var ncThere = ncRow.waitForExistence(timeout: 20)
+        if !ncThere {
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+            top.press(forDuration: 0.1, thenDragTo: mid)
+            Thread.sleep(forTimeInterval: 2)
+            ncThere = ncRow.waitForExistence(timeout: 10)
+        }
         var plusThere = false
         if ncThere {
             ncRow.press(forDuration: 1.5)
