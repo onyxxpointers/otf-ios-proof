@@ -112,7 +112,11 @@ class AppDel: NSObject, UIApplicationDelegate {
         let glass = UNNotificationAction(identifier: "LOGWATER", title: "Log a glass", options: [])
         let done = UNNotificationAction(identifier: "DONETASK", title: "Mark done", options: [])
         center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: [])])
+        #if targetEnvironment(simulator)
+        center.requestAuthorization(options: [.provisional, .sound]) { _, _ in }
+        #else
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        #endif
         center.delegate = BridgeHolder.shared.bridge
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {

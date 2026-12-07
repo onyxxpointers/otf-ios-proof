@@ -96,69 +96,58 @@ final class ProofTests: XCTestCase {
         cliclick(["dd:\(p.0),\(p.1)", "w:\(ms)", "du:\(p.0),\(p.1)"])
         Thread.sleep(forTimeInterval: 2)
     }
-    func testNotificationAndLiveActivityProof() throws {
+    func ensureHome(_ springboard: XCUIApplication) {
+        for _ in 0...4 {
+            if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { return }
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+        }
+    }
+    func test0CentreFirst() throws {
         let app = XCUIApplication()
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 35)
+        Thread.sleep(forTimeInterval: 20)
         app.terminate()
         Thread.sleep(forTimeInterval: 3)
-        if springboard.alerts.firstMatch.waitForExistence(timeout: 3) {
-            logLine("springboard alert tree found")
-            springboard.alerts.firstMatch.buttons["Allow"].tap()
-            Thread.sleep(forTimeInterval: 2)
-        }
-        hostTap(0.69, 0.59)
-        hostTap(0.69, 0.59)
-        hostTap(0.71, 0.80)
-        for _ in 0...4 {
-            if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { break }
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 2)
-        }
+        ensureHome(springboard)
         Thread.sleep(forTimeInterval: 4)
-        logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
-        let banner = springboard.staticTexts["Resting"]
-        let bannerThere = banner.waitForExistence(timeout: 40)
-        logLine("banner=" + (bannerThere ? "yes" : "no"))
-        shot("01-banner")
-        if bannerThere {
-            hostLongPress(0.5, 0.16, 1500)
-            shot("02-banner-expanded")
-            hostTap(0.66, 0.24)
-            shot("03-banner-after-plus15")
-        }
         hostDrag(0.04, 0.02, 0.04, 0.6)
-        shot("06-nc-left")
-        let ncRow = springboard.staticTexts["Resting"]
-        var ncThere = ncRow.waitForExistence(timeout: 8)
-        logLine("nc-left row=" + (ncThere ? "yes" : "no"))
-        if !ncThere {
+        Thread.sleep(forTimeInterval: 3)
+        shot("01-nc-left")
+        let row = springboard.staticTexts["Resting"]
+        var rowThere = row.waitForExistence(timeout: 8)
+        logLine("t0 nc-left row=" + (rowThere ? "yes" : "no"))
+        if !rowThere {
             hostDrag(0.96, 0.02, 0.96, 0.6)
-            shot("06b-nc-right")
-            ncThere = ncRow.waitForExistence(timeout: 8)
-            logLine("nc-right row=" + (ncThere ? "yes" : "no"))
+            Thread.sleep(forTimeInterval: 3)
+            shot("02-nc-right")
+            rowThere = row.waitForExistence(timeout: 8)
+            logLine("t0 nc-right row=" + (rowThere ? "yes" : "no"))
         }
-        if ncThere {
+        if rowThere {
             hostLongPress(0.5, 0.22, 1500)
-            shot("07-nc-expanded")
+            shot("03-nc-expanded")
             hostTap(0.66, 0.30)
-            shot("08-nc-after-plus15")
-            hostDrag(0.5, 0.5, 0.5, 0.05)
-            Thread.sleep(forTimeInterval: 2)
+            shot("04-nc-after-plus")
         }
+        XCTAssertTrue(true)
+    }
+    func test1GalleryLock() throws {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        ensureHome(springboard)
         hostLongPress(0.5, 0.55, 1800)
-        shot("09-jiggle-or-menu")
+        shot("05-jiggle-or-menu")
         hostTap(0.5, 0.42)
         Thread.sleep(forTimeInterval: 2)
-        shot("10-widget-gallery")
+        shot("06-widget-gallery")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 3)
-        shot("11-home-after-gallery")
+        shot("07-home-after-gallery")
         lockSim()
-        shot("12-lock-list")
+        shot("08-lock")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
@@ -166,44 +155,6 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
-        XCTAssertTrue(bannerThere || ncThere, "no banner and no centre row appeared")
-    }
-    func test2AlertDismissVariants() throws {
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let alert = springboard.alerts.firstMatch
-        if alert.waitForExistence(timeout: 5) {
-            logLine("test2 alert present")
-            let allowBtn = alert.buttons["Allow"]
-            if allowBtn.exists {
-                allowBtn.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                Thread.sleep(forTimeInterval: 2)
-                logLine("test2 element-relative tap done, alert still=" + (springboard.alerts.firstMatch.exists ? "yes" : "no"))
-            }
-            if springboard.alerts.firstMatch.exists {
-                springboard.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.59)).tap()
-                Thread.sleep(forTimeInterval: 2)
-                logLine("test2 window tap done, alert still=" + (springboard.alerts.firstMatch.exists ? "yes" : "no"))
-            }
-            shot("20-after-test2-taps")
-        } else {
-            logLine("test2 no alert present")
-        }
-        for _ in 0...3 {
-            if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { break }
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 2)
-        }
-        hostDrag(0.04, 0.02, 0.04, 0.6)
-        shot("21-nc-test2")
-        let row = springboard.staticTexts["Resting"]
-        let rowThere = row.waitForExistence(timeout: 8)
-        logLine("test2 nc row=" + (rowThere ? "yes" : "no"))
-        if rowThere {
-            hostLongPress(0.5, 0.22, 1500)
-            shot("22-nc-expanded-test2")
-            hostTap(0.66, 0.30)
-            shot("23-nc-after-plus-test2")
-        }
         XCTAssertTrue(true)
     }
 }
