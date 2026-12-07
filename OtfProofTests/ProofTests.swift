@@ -36,6 +36,10 @@ final class ProofTests: XCTestCase {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
     }
+    func keyReturn() {
+        sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to keystroke return"])
+        Thread.sleep(forTimeInterval: 2)
+    }
     func clearIfAny(_ springboard: XCUIApplication, _ app: XCUIApplication) {
         for _ in 0...3 {
             var tapped = false
@@ -76,6 +80,9 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 35)
         app.terminate()
         Thread.sleep(forTimeInterval: 3)
+        keyReturn()
+        keyReturn()
+        clearIfAny(springboard, app)
         ensureHome(springboard, app)
         Thread.sleep(forTimeInterval: 4)
         clearIfAny(springboard, app)
