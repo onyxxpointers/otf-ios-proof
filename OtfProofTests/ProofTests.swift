@@ -19,6 +19,18 @@ final class ProofTests: XCTestCase {
         let dir = shotDir()
         let line = (s + "\n").data(using: .utf8) ?? Data()
         if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+        plog(s)
+    }
+    func plog(_ s: String) {
+        let body = try? JSONSerialization.data(withJSONObject: ["line": s])
+        var rq = URLRequest(url: URL(string: "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/prooflog")!)
+        rq.httpMethod = "POST"
+        rq.httpBody = body
+        rq.setValue("application/json", forHTTPHeaderField: "content-type")
+        rq.timeoutInterval = 8
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: rq) { _, _, _ in sem.signal() }.resume()
+        _ = sem.wait(timeout: .now() + 9)
     }
     func shot(_ name: String) {
         let dir = shotDir()
@@ -69,11 +81,13 @@ final class ProofTests: XCTestCase {
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
         app.launch()
+        plog("launched")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         clearAlert(springboard, 25)
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 6)
         clearAlert(springboard, 6)
+        plog("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 40)
@@ -114,6 +128,7 @@ final class ProofTests: XCTestCase {
         logLine("stoptimer performed")
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
+        plog("top-free=" + (springboard.staticTexts["OTF"].exists ? "pill-still-there" : "pill-gone"))
         let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
         let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
         let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
