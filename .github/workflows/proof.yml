@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p shots host-shots
           export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
-          ( for i in $(seq 1 40); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
+          ( for i in $(seq 1 60); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test
           wait $SHOTPID || true

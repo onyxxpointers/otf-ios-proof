@@ -50,11 +50,11 @@ final class ProofTests: XCTestCase {
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 35)
         app.terminate()
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
-        Thread.sleep(forTimeInterval: 12)
+        Thread.sleep(forTimeInterval: 4)
         shot("00-home-before")
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
