@@ -104,6 +104,11 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 35)
         app.terminate()
         Thread.sleep(forTimeInterval: 3)
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 3) {
+            logLine("springboard alert tree found")
+            springboard.alerts.firstMatch.buttons["Allow"].tap()
+            Thread.sleep(forTimeInterval: 2)
+        }
         hostTap(0.69, 0.59)
         hostTap(0.69, 0.59)
         hostTap(0.71, 0.80)
