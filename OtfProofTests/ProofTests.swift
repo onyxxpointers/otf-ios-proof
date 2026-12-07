@@ -19,18 +19,6 @@ final class ProofTests: XCTestCase {
         let dir = shotDir()
         let line = (s + "\n").data(using: .utf8) ?? Data()
         if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
-        plog(s)
-    }
-    func plog(_ s: String) {
-        let body = try? JSONSerialization.data(withJSONObject: ["line": s])
-        var rq = URLRequest(url: URL(string: "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/prooflog")!)
-        rq.httpMethod = "POST"
-        rq.httpBody = body
-        rq.setValue("application/json", forHTTPHeaderField: "content-type")
-        rq.timeoutInterval = 8
-        let sem = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: rq) { _, _, _ in sem.signal() }.resume()
-        _ = sem.wait(timeout: .now() + 9)
     }
     func shot(_ name: String) {
         let dir = shotDir()
@@ -48,59 +36,49 @@ final class ProofTests: XCTestCase {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
     }
-    func clearIfAny(_ springboard: XCUIApplication) {
-        for _ in 0...2 {
-            let allow = springboard.buttons["Allow"]
-            if allow.waitForExistence(timeout: 1) {
-                logLine("allow sheet found, tapping")
-                allow.tap()
-                Thread.sleep(forTimeInterval: 1)
-                continue
+    func clearIfAny(_ springboard: XCUIApplication, _ app: XCUIApplication) {
+        for _ in 0...3 {
+            var tapped = false
+            if springboard.buttons["Allow"].waitForExistence(timeout: 1) {
+                logLine("allow via springboard button")
+                springboard.buttons["Allow"].tap()
+                tapped = true
+            } else if app.alerts.firstMatch.buttons["Allow"].waitForExistence(timeout: 1) {
+                logLine("allow via app alert")
+                app.alerts.firstMatch.buttons["Allow"].tap()
+                tapped = true
+            } else if springboard.staticTexts["Would Like to Send You Notifications"].exists {
+                logLine("allow via coordinate 0.69/0.59")
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.59)).tap()
+                tapped = true
+            } else if springboard.staticTexts["Allow Live Activities from OtfProof?"].exists {
+                logLine("allow via coordinate 0.71/0.80")
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.71, dy: 0.80)).tap()
+                tapped = true
             }
+            if tapped { Thread.sleep(forTimeInterval: 1); continue }
             break
         }
     }
-    func ensureHome(_ springboard: XCUIApplication) {
+    func ensureHome(_ springboard: XCUIApplication, _ app: XCUIApplication) {
         for _ in 0...4 {
-            clearIfAny(springboard)
+            clearIfAny(springboard, app)
             if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { return }
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 2)
         }
     }
-    func clearAlert(_ springboard: XCUIApplication, _ seconds: Double) {
-        let deadline = Date().addingTimeInterval(seconds)
-        var misses = 0
-        while Date() < deadline && misses < 4 {
-            let allow = springboard.buttons["Allow"]
-            if allow.waitForExistence(timeout: 1) {
-                logLine("alert allow button found, tapping")
-                allow.tap()
-                misses = 0
-                Thread.sleep(forTimeInterval: 1)
-                continue
-            }
-            if springboard.staticTexts["Would Like to Send You Notifications"].waitForExistence(timeout: 1) {
-                logLine("alert text found, coordinate tap")
-                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.59)).tap()
-                misses = 0
-                Thread.sleep(forTimeInterval: 1)
-                continue
-            }
-            misses += 1
-        }
-        logLine("clearAlert done misses=" + String(misses))
-    }
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
         app.launch()
-        plog("launched")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        clearAlert(springboard, 25)
-        ensureHome(springboard)
+        clearIfAny(springboard, app)
+        Thread.sleep(forTimeInterval: 4)
+        clearIfAny(springboard, app)
+        ensureHome(springboard, app)
         Thread.sleep(forTimeInterval: 6)
-        clearAlert(springboard, 6)
-        plog("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
+        clearIfAny(springboard, app)
+        logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 40)
@@ -119,10 +97,9 @@ final class ProofTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("03-banner-after-plus15")
             }
-            clearAlert(springboard, 4)
+            clearIfAny(springboard, app)
         }
-        ensureHome(springboard)
-        clearIfAny(springboard)
+        ensureHome(springboard, app)
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
         if island.waitForExistence(timeout: 8) {
@@ -136,13 +113,13 @@ final class ProofTests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 shot("05-island-after-plus15")
             }
-            ensureHome(springboard)
+            ensureHome(springboard, app)
         }
         _ = try? await StopTimer().perform()
         logLine("stoptimer performed")
         Thread.sleep(forTimeInterval: 3)
-        ensureHome(springboard)
-        plog("top-free=" + (springboard.staticTexts["OTF"].exists ? "pill-still-there" : "pill-gone"))
+        ensureHome(springboard, app)
+        logLine("top-free=" + (springboard.staticTexts["OTF"].exists ? "pill-still-there" : "pill-gone"))
         let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
         let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
         let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
@@ -150,7 +127,7 @@ final class ProofTests: XCTestCase {
         let ncRow = springboard.staticTexts["Resting"]
         var ncThere = false
         for pair in [("left", leftTop, leftMid), ("right", rightTop, rightMid)] {
-            ensureHome(springboard)
+            ensureHome(springboard, app)
             pair.1.press(forDuration: 0.1, thenDragTo: pair.2)
             Thread.sleep(forTimeInterval: 2)
             shot("06-nc-" + pair.0)
@@ -169,8 +146,7 @@ final class ProofTests: XCTestCase {
                 shot("08-nc-after-plus15")
             }
         }
-        ensureHome(springboard)
-        clearIfAny(springboard)
+        ensureHome(springboard, app)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
         let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
@@ -183,7 +159,7 @@ final class ProofTests: XCTestCase {
         let addWidget = springboard.buttons["Add Widget"]
         if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
         Thread.sleep(forTimeInterval: 3)
-        ensureHome(springboard)
+        ensureHome(springboard, app)
         Thread.sleep(forTimeInterval: 3)
         shot("10-home-with-widget")
         lockSim()
