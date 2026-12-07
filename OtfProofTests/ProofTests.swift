@@ -28,6 +28,11 @@ final class ProofTests: XCTestCase {
         if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
         Thread.sleep(forTimeInterval: 0.6)
     }
+    func logLine(_ s: String) {
+        let dir = shotDir()
+        let line = (s + "\n").data(using: .utf8) ?? Data()
+        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+    }
     func lockSim() {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
@@ -51,33 +56,6 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 12)
         shot("00-home-before")
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.005))
-        let mid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-        top.press(forDuration: 0.1, thenDragTo: mid)
-        Thread.sleep(forTimeInterval: 2)
-        shot("01-nc")
-        let ncRow = springboard.staticTexts["Resting"]
-        var ncThere = ncRow.waitForExistence(timeout: 20)
-        if !ncThere {
-            ensureHome(springboard)
-            top.press(forDuration: 0.1, thenDragTo: mid)
-            Thread.sleep(forTimeInterval: 2)
-            ncThere = ncRow.waitForExistence(timeout: 10)
-        }
-        var plusThere = false
-        if ncThere {
-            ncRow.press(forDuration: 1.5)
-            Thread.sleep(forTimeInterval: 2)
-            shot("02-nc-expanded")
-            let plus = springboard.buttons["+15 s"]
-            plusThere = plus.waitForExistence(timeout: 4)
-            if plusThere {
-                plus.tap()
-                Thread.sleep(forTimeInterval: 1.5)
-                shot("03-nc-after-plus15")
-            }
-        }
-        ensureHome(springboard)
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
         if island.waitForExistence(timeout: 8) {
@@ -93,6 +71,39 @@ final class ProofTests: XCTestCase {
             }
             ensureHome(springboard)
         }
+        _ = try? await StopTimer().perform()
+        logLine("stoptimer performed")
+        Thread.sleep(forTimeInterval: 3)
+        ensureHome(springboard)
+        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.01))
+        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.6))
+        let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.01))
+        let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.6))
+        let ncRow = springboard.staticTexts["Resting"]
+        var ncThere = false
+        for pair in [("left", leftTop, leftMid), ("right", rightTop, rightMid)] {
+            ensureHome(springboard)
+            pair.1.press(forDuration: 0.1, thenDragTo: pair.2)
+            Thread.sleep(forTimeInterval: 2)
+            shot("01-nc-" + pair.0)
+            ncThere = ncRow.waitForExistence(timeout: 8)
+            logLine("nc-" + pair.0 + " row=" + (ncThere ? "yes" : "no"))
+            if ncThere { break }
+        }
+        var plusThere = false
+        if ncThere {
+            ncRow.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            shot("02-nc-expanded")
+            let plus = springboard.buttons["+15 s"]
+            plusThere = plus.waitForExistence(timeout: 4)
+            if plusThere {
+                plus.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                shot("03-nc-after-plus15")
+            }
+        }
+        ensureHome(springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
         let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
