@@ -88,7 +88,9 @@ jobs:
         with:
           name: ios-proof-shots
           path: shots/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: OtfProof-unsigned-ipa
           path: OtfProof-unsigned.ipa
+          if-no-files-found: ignore
