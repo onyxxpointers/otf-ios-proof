@@ -23,6 +23,8 @@ jobs:
         run: |
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
           xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          open -a Simulator || true
+          osascript -e 'tell application "Simulator" to activate' || true
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
           echo "app: $APP"
           xcrun simctl install booted "$APP" || true

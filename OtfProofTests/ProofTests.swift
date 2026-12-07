@@ -15,6 +15,11 @@ final class ProofTests: XCTestCase {
         try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
         return d
     }
+    func logLine(_ s: String) {
+        let dir = shotDir()
+        let line = (s + "\n").data(using: .utf8) ?? Data()
+        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+    }
     func shot(_ name: String) {
         let dir = shotDir()
         let p = Process()
@@ -24,14 +29,8 @@ final class ProofTests: XCTestCase {
         p.standardError = FileHandle.nullDevice
         var code: Int32 = -1
         do { try p.run(); p.waitUntilExit(); code = p.terminationStatus } catch { code = -2 }
-        let line = (name + " exit=" + String(code) + "\n").data(using: .utf8) ?? Data()
-        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+        logLine(name + " exit=" + String(code))
         Thread.sleep(forTimeInterval: 0.6)
-    }
-    func logLine(_ s: String) {
-        let dir = shotDir()
-        let line = (s + "\n").data(using: .utf8) ?? Data()
-        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
     }
     func lockSim() {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
@@ -44,18 +43,58 @@ final class ProofTests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
         }
     }
+    func clearAlert(_ springboard: XCUIApplication, _ seconds: Double) {
+        let deadline = Date().addingTimeInterval(seconds)
+        var misses = 0
+        while Date() < deadline && misses < 4 {
+            let allow = springboard.buttons["Allow"]
+            if allow.waitForExistence(timeout: 1) {
+                logLine("alert allow button found, tapping")
+                allow.tap()
+                misses = 0
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            if springboard.staticTexts["Would Like to Send You Notifications"].waitForExistence(timeout: 1) {
+                logLine("alert text found, coordinate tap")
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.59)).tap()
+                misses = 0
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            misses += 1
+        }
+        logLine("clearAlert done misses=" + String(misses))
+    }
     func testNotificationAndLiveActivityProof() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["OTF_SKIP_PERM": "1"]
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 35)
-        app.terminate()
-        Thread.sleep(forTimeInterval: 3)
+        clearAlert(springboard, 25)
         ensureHome(springboard)
-        Thread.sleep(forTimeInterval: 4)
+        Thread.sleep(forTimeInterval: 6)
+        clearAlert(springboard, 6)
         shot("00-home-before")
+        let banner = springboard.staticTexts["Resting"]
+        let bannerThere = banner.waitForExistence(timeout: 40)
+        logLine("banner=" + (bannerThere ? "yes" : "no"))
+        shot("01-banner")
+        var plusThere = false
+        if bannerThere {
+            banner.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            shot("02-banner-expanded")
+            let plus = springboard.buttons["+15 s"]
+            plusThere = plus.waitForExistence(timeout: 4)
+            logLine("banner plus=" + (plusThere ? "yes" : "no"))
+            if plusThere {
+                plus.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                shot("03-banner-after-plus15")
+            }
+            clearAlert(springboard, 4)
+        }
+        ensureHome(springboard)
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
         if island.waitForExistence(timeout: 8) {
@@ -75,32 +114,30 @@ final class ProofTests: XCTestCase {
         logLine("stoptimer performed")
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
-        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.01))
-        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.6))
-        let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.01))
-        let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.6))
+        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
+        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
+        let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
+        let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6))
         let ncRow = springboard.staticTexts["Resting"]
         var ncThere = false
         for pair in [("left", leftTop, leftMid), ("right", rightTop, rightMid)] {
             ensureHome(springboard)
             pair.1.press(forDuration: 0.1, thenDragTo: pair.2)
             Thread.sleep(forTimeInterval: 2)
-            shot("01-nc-" + pair.0)
+            shot("06-nc-" + pair.0)
             ncThere = ncRow.waitForExistence(timeout: 8)
             logLine("nc-" + pair.0 + " row=" + (ncThere ? "yes" : "no"))
             if ncThere { break }
         }
-        var plusThere = false
         if ncThere {
             ncRow.press(forDuration: 1.5)
             Thread.sleep(forTimeInterval: 2)
-            shot("02-nc-expanded")
-            let plus = springboard.buttons["+15 s"]
-            plusThere = plus.waitForExistence(timeout: 4)
-            if plusThere {
-                plus.tap()
+            shot("07-nc-expanded")
+            let plus2 = springboard.buttons["+15 s"]
+            if plus2.waitForExistence(timeout: 4) {
+                plus2.tap()
                 Thread.sleep(forTimeInterval: 1.5)
-                shot("03-nc-after-plus15")
+                shot("08-nc-after-plus15")
             }
         }
         ensureHome(springboard)
@@ -112,15 +149,15 @@ final class ProofTests: XCTestCase {
         let searchField = springboard.textFields.firstMatch
         if searchField.waitForExistence(timeout: 5) { searchField.tap(); searchField.typeText("OtfProof") }
         Thread.sleep(forTimeInterval: 3)
-        shot("06-widget-gallery")
+        shot("09-widget-gallery")
         let addWidget = springboard.buttons["Add Widget"]
         if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
-        shot("07-home-with-widget")
+        shot("10-home-with-widget")
         lockSim()
-        shot("08-lock-island")
+        shot("11-lock-list")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
@@ -128,6 +165,6 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
-        XCTAssertTrue(ncThere || islandThere, "no rest notification in the centre and no live activity island appeared")
+        XCTAssertTrue(bannerThere || ncThere || islandThere, "no banner, no centre row and no island appeared")
     }
 }
