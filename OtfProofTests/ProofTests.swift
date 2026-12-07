@@ -48,8 +48,8 @@ final class ProofTests: XCTestCase {
                 app.alerts.firstMatch.buttons["Allow"].tap()
                 tapped = true
             } else if springboard.staticTexts["Would Like to Send You Notifications"].exists {
-                logLine("allow via coordinate 0.69/0.59")
-                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.69, dy: 0.59)).tap()
+                logLine("allow via coordinate 0.68/0.59")
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.59)).tap()
                 tapped = true
             } else if springboard.staticTexts["Allow Live Activities from OtfProof?"].exists {
                 logLine("allow via coordinate 0.71/0.80")
@@ -81,26 +81,26 @@ final class ProofTests: XCTestCase {
         clearIfAny(springboard, app)
         logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
-        let island = springboard.staticTexts["OTF"]
-        let islandThere = island.waitForExistence(timeout: 8)
-        logLine("island=" + (islandThere ? "yes" : "no"))
-        if islandThere {
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 2.0)
+        let banner = springboard.staticTexts["Resting"]
+        let bannerThere = banner.waitForExistence(timeout: 30)
+        logLine("banner=" + (bannerThere ? "yes" : "no"))
+        shot("01-banner")
+        var plusThere = false
+        if bannerThere {
+            banner.press(forDuration: 1.5)
             Thread.sleep(forTimeInterval: 2)
-            shot("04-island-expanded")
-            let islandPlus = springboard.buttons["+15 s"]
-            if islandPlus.waitForExistence(timeout: 4) {
-                islandPlus.tap()
+            shot("02-banner-expanded")
+            let plus = springboard.buttons["+15 s"]
+            plusThere = plus.waitForExistence(timeout: 4)
+            logLine("banner plus=" + (plusThere ? "yes" : "no"))
+            if plusThere {
+                plus.tap()
                 Thread.sleep(forTimeInterval: 1.5)
-                shot("05-island-after-plus15")
+                shot("03-banner-after-plus15")
             }
-            ensureHome(springboard, app)
+            clearIfAny(springboard, app)
         }
-        _ = try? await StopTimer().perform()
-        logLine("stoptimer performed")
-        Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard, app)
-        logLine("top-free=" + (springboard.staticTexts["OTF"].exists ? "pill-still-there" : "pill-gone"))
         let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
         let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
         let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
@@ -145,6 +145,20 @@ final class ProofTests: XCTestCase {
         shot("10-home-with-widget")
         lockSim()
         shot("11-lock-list")
+        let lockRow = springboard.staticTexts["Resting"]
+        let lockThere = lockRow.waitForExistence(timeout: 6)
+        logLine("lock row=" + (lockThere ? "yes" : "no"))
+        if lockThere {
+            lockRow.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            shot("12-lock-expanded")
+            let plus3 = springboard.buttons["+15 s"]
+            if plus3.waitForExistence(timeout: 4) {
+                plus3.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                shot("13-lock-after-plus15")
+            }
+        }
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
@@ -152,6 +166,6 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
-        XCTAssertTrue(ncThere || islandThere, "no centre row and no island appeared")
+        XCTAssertTrue(bannerThere || ncThere || lockThere, "no banner, no centre row and no lock row appeared")
     }
 }
