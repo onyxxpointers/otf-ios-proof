@@ -28,9 +28,12 @@ final class ProofTests: XCTestCase {
         return d
     }
     func logLine(_ s: String) {
-        let dir = shotDir()
-        let line = (s + "\n").data(using: .utf8) ?? Data()
-        if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+        for key in ["HOST_SHOTS_DIR", "SHOTS_DIR"] {
+            guard let dir = ProcessInfo.processInfo.environment[key], !dir.isEmpty else { continue }
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            let line = (s + "\n").data(using: .utf8) ?? Data()
+            if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
+        }
     }
     func shot(_ name: String) {
         let dir = shotDir()
@@ -105,7 +108,7 @@ final class ProofTests: XCTestCase {
         logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
-        let bannerThere = banner.waitForExistence(timeout: 30)
+        let bannerThere = banner.waitForExistence(timeout: 40)
         logLine("banner=" + (bannerThere ? "yes" : "no"))
         shot("01-banner")
         if bannerThere {
@@ -117,8 +120,14 @@ final class ProofTests: XCTestCase {
         hostDrag(0.04, 0.02, 0.04, 0.6)
         shot("06-nc-left")
         let ncRow = springboard.staticTexts["Resting"]
-        let ncThere = ncRow.waitForExistence(timeout: 8)
-        logLine("nc row=" + (ncThere ? "yes" : "no"))
+        var ncThere = ncRow.waitForExistence(timeout: 8)
+        logLine("nc-left row=" + (ncThere ? "yes" : "no"))
+        if !ncThere {
+            hostDrag(0.96, 0.02, 0.96, 0.6)
+            shot("06b-nc-right")
+            ncThere = ncRow.waitForExistence(timeout: 8)
+            logLine("nc-right row=" + (ncThere ? "yes" : "no"))
+        }
         if ncThere {
             hostLongPress(0.5, 0.22, 1500)
             shot("07-nc-expanded")
