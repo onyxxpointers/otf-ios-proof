@@ -72,39 +72,20 @@ final class ProofTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        clearIfAny(springboard, app)
-        Thread.sleep(forTimeInterval: 4)
-        clearIfAny(springboard, app)
+        _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
+        Thread.sleep(forTimeInterval: 35)
+        app.terminate()
+        Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard, app)
-        Thread.sleep(forTimeInterval: 6)
+        Thread.sleep(forTimeInterval: 4)
         clearIfAny(springboard, app)
         logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
-        let banner = springboard.staticTexts["Resting"]
-        let bannerThere = banner.waitForExistence(timeout: 40)
-        logLine("banner=" + (bannerThere ? "yes" : "no"))
-        shot("01-banner")
-        var plusThere = false
-        if bannerThere {
-            banner.press(forDuration: 1.5)
-            Thread.sleep(forTimeInterval: 2)
-            shot("02-banner-expanded")
-            let plus = springboard.buttons["+15 s"]
-            plusThere = plus.waitForExistence(timeout: 4)
-            logLine("banner plus=" + (plusThere ? "yes" : "no"))
-            if plusThere {
-                plus.tap()
-                Thread.sleep(forTimeInterval: 1.5)
-                shot("03-banner-after-plus15")
-            }
-            clearIfAny(springboard, app)
-        }
-        ensureHome(springboard, app)
         let island = springboard.staticTexts["OTF"]
-        var islandThere = false
-        if island.waitForExistence(timeout: 8) {
-            islandThere = true
-            island.press(forDuration: 2.0)
+        let islandThere = island.waitForExistence(timeout: 8)
+        logLine("island=" + (islandThere ? "yes" : "no"))
+        if islandThere {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 2.0)
             Thread.sleep(forTimeInterval: 2)
             shot("04-island-expanded")
             let islandPlus = springboard.buttons["+15 s"]
@@ -136,7 +117,7 @@ final class ProofTests: XCTestCase {
             if ncThere { break }
         }
         if ncThere {
-            ncRow.press(forDuration: 1.5)
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).press(forDuration: 1.5)
             Thread.sleep(forTimeInterval: 2)
             shot("07-nc-expanded")
             let plus2 = springboard.buttons["+15 s"]
@@ -171,6 +152,6 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
-        XCTAssertTrue(bannerThere || ncThere || islandThere, "no banner, no centre row and no island appeared")
+        XCTAssertTrue(ncThere || islandThere, "no centre row and no island appeared")
     }
 }
