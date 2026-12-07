@@ -48,8 +48,21 @@ final class ProofTests: XCTestCase {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
     }
+    func clearIfAny(_ springboard: XCUIApplication) {
+        for _ in 0...2 {
+            let allow = springboard.buttons["Allow"]
+            if allow.waitForExistence(timeout: 1) {
+                logLine("allow sheet found, tapping")
+                allow.tap()
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            break
+        }
+    }
     func ensureHome(_ springboard: XCUIApplication) {
         for _ in 0...4 {
+            clearIfAny(springboard)
             if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { return }
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 2)
@@ -109,6 +122,7 @@ final class ProofTests: XCTestCase {
             clearAlert(springboard, 4)
         }
         ensureHome(springboard)
+        clearIfAny(springboard)
         let island = springboard.staticTexts["OTF"]
         var islandThere = false
         if island.waitForExistence(timeout: 8) {
@@ -156,6 +170,7 @@ final class ProofTests: XCTestCase {
             }
         }
         ensureHome(springboard)
+        clearIfAny(springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
         let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
