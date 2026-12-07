@@ -168,4 +168,42 @@ final class ProofTests: XCTestCase {
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
         XCTAssertTrue(bannerThere || ncThere, "no banner and no centre row appeared")
     }
+    func test2AlertDismissVariants() throws {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let alert = springboard.alerts.firstMatch
+        if alert.waitForExistence(timeout: 5) {
+            logLine("test2 alert present")
+            let allowBtn = alert.buttons["Allow"]
+            if allowBtn.exists {
+                allowBtn.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                Thread.sleep(forTimeInterval: 2)
+                logLine("test2 element-relative tap done, alert still=" + (springboard.alerts.firstMatch.exists ? "yes" : "no"))
+            }
+            if springboard.alerts.firstMatch.exists {
+                springboard.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.59)).tap()
+                Thread.sleep(forTimeInterval: 2)
+                logLine("test2 window tap done, alert still=" + (springboard.alerts.firstMatch.exists ? "yes" : "no"))
+            }
+            shot("20-after-test2-taps")
+        } else {
+            logLine("test2 no alert present")
+        }
+        for _ in 0...3 {
+            if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { break }
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+        }
+        hostDrag(0.04, 0.02, 0.04, 0.6)
+        shot("21-nc-test2")
+        let row = springboard.staticTexts["Resting"]
+        let rowThere = row.waitForExistence(timeout: 8)
+        logLine("test2 nc row=" + (rowThere ? "yes" : "no"))
+        if rowThere {
+            hostLongPress(0.5, 0.22, 1500)
+            shot("22-nc-expanded-test2")
+            hostTap(0.66, 0.30)
+            shot("23-nc-after-plus-test2")
+        }
+        XCTAssertTrue(true)
+    }
 }
