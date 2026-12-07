@@ -92,6 +92,24 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard, app)
         Thread.sleep(forTimeInterval: 4)
         clearIfAny(springboard, app)
+        let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        prefs.launch()
+        Thread.sleep(forTimeInterval: 4)
+        if prefs.staticTexts["Notifications"].waitForExistence(timeout: 6) {
+            prefs.staticTexts["Notifications"].tap()
+            Thread.sleep(forTimeInterval: 2)
+            if prefs.staticTexts["OtfProof"].waitForExistence(timeout: 6) {
+                prefs.staticTexts["OtfProof"].tap()
+                Thread.sleep(forTimeInterval: 2)
+                let sw = prefs.switches.firstMatch
+                if sw.waitForExistence(timeout: 5) {
+                    if (sw.value as? String) == "0" { sw.tap(); logLine("settings switch turned on") } else { logLine("settings switch already on") }
+                } else { logLine("settings switch missing") }
+            } else { logLine("settings otfproof row missing") }
+        } else { logLine("settings notifications row missing") }
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        ensureHome(springboard, app)
         logLine("home-before=" + (springboard.staticTexts["Search"].exists ? "yes" : "no"))
         shot("00-home-before")
         let banner = springboard.staticTexts["Resting"]
