@@ -119,7 +119,9 @@ class AppDel: NSObject, UIApplicationDelegate {
         #endif
         center.delegate = BridgeHolder.shared.bridge
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            LiveTimer.start(name: "Training (football or gym)")
+            if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {
+                LiveTimer.start(name: "Training (football or gym)")
+            }
             for (i, delay) in [6.0, 16.0, 26.0, 36.0, 48.0, 60.0].enumerated() {
                 let c = UNMutableNotificationContent()
                 c.title = "Resting"
