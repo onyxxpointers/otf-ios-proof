@@ -69,13 +69,20 @@ final class ProofTests: XCTestCase {
         let joined = seq.joined(separator: " ")
         sh(["/bin/sh", "-c", "C=$(command -v cliclick || true); if [ -n \"$C\" ]; then $C " + joined + "; fi"])
     }
+    func focusSim() {
+        sh(["/usr/bin/osascript", "-e", "tell application \"Simulator\" to activate"])
+        sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\"\nset miniaturized of every window to false\nset bounds of window 1 to {0, 0, 390, 872}\nend tell"])
+        Thread.sleep(forTimeInterval: 2)
+    }
     func hostTap(_ dx: Double, _ dy: Double) {
+        focusSim()
         let p = hostPoint(dx, dy)
         logLine("hostTap \(dx),\(dy) at \(p.0),\(p.1)")
         cliclick(["c:\(p.0),\(p.1)"])
         Thread.sleep(forTimeInterval: 1.5)
     }
     func hostDrag(_ dx1: Double, _ dy1: Double, _ dx2: Double, _ dy2: Double) {
+        focusSim()
         let a = hostPoint(dx1, dy1)
         let b = hostPoint(dx2, dy2)
         logLine("hostDrag \(a.0),\(a.1) to \(b.0),\(b.1)")
@@ -83,6 +90,7 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
     }
     func hostLongPress(_ dx: Double, _ dy: Double, _ ms: Int) {
+        focusSim()
         let p = hostPoint(dx, dy)
         logLine("hostLongPress \(dx),\(dy) at \(p.0),\(p.1)")
         cliclick(["dd:\(p.0),\(p.1)", "w:\(ms)", "du:\(p.0),\(p.1)"])
