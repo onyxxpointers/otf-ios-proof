@@ -45,6 +45,7 @@ jobs:
           ( for i in $(seq 1 90); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test
+          echo "xcodebuild-test-exit=$?" > shots/testexit.txt
           wait $SHOTPID || true
           ls -la shots host-shots || true
       - name: simshots

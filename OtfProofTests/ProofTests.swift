@@ -1,43 +1,14 @@
 import XCTest
 
 final class ProofTests: XCTestCase {
-    func sh(_ args: [String]) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: args[0])
-        p.arguments = Array(args.dropFirst())
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
-        p.waitUntilExit()
-    }
-    func shotDir() -> String {
-        let d = ProcessInfo.processInfo.environment["HOST_SHOTS_DIR"] ?? "/tmp/otfshots"
-        try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
-        return d
-    }
-    func logLine(_ s: String) {
-        for key in ["HOST_SHOTS_DIR", "SHOTS_DIR"] {
-            guard let dir = ProcessInfo.processInfo.environment[key], !dir.isEmpty else { continue }
-            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            let line = (s + "\n").data(using: .utf8) ?? Data()
-            if let h = FileHandle(forWritingAtPath: dir + "/shotlog.txt") { h.seekToEndOfFile(); h.write(line); try? h.close() } else { FileManager.default.createFile(atPath: dir + "/shotlog.txt", contents: line) }
-        }
-    }
     func shot(_ name: String) {
-        let dir = shotDir()
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "xcrun simctl io booted screenshot '" + dir + "/" + name + ".png'"]
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        var code: Int32 = -1
-        do { try p.run(); p.waitUntilExit(); code = p.terminationStatus } catch { code = -2 }
-        logLine(name + " exit=" + String(code))
-        Thread.sleep(forTimeInterval: 0.6)
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
     }
-    func lockSim() {
-        sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
-        Thread.sleep(forTimeInterval: 4)
+    func log(_ s: String) {
+        print("OTFPROOF " + s)
     }
     func ensureHome(_ springboard: XCUIApplication) {
         for _ in 0...4 {
@@ -45,6 +16,22 @@ final class ProofTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             Thread.sleep(forTimeInterval: 2)
         }
+    }
+    func httpSync(_ method: String, _ url: String, _ body: String?) -> (Int, String) {
+        var req = URLRequest(url: URL(string: url)!)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        if let b = body { req.httpBody = b.data(using: .utf8) }
+        var code = 0
+        var text = ""
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { d, r, _ in
+            code = (r as? HTTPURLResponse)?.statusCode ?? 0
+            text = String(data: d ?? Data(), encoding: .utf8) ?? ""
+            sem.signal()
+        }.resume()
+        sem.wait()
+        return (code, text)
     }
     func test0GrantAndCentre() throws {
         let app = XCUIApplication()
@@ -57,37 +44,6 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("00-home-after-terminate")
-        let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "prefs:root=NOTIFICATIONS"])
-        Thread.sleep(forTimeInterval: 3)
-        var sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 5)
-        logLine("prefs legacy scheme row=" + (sawRow ? "yes" : "no"))
-        if !sawRow {
-            sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "App-Prefs:root=NOTIFICATIONS"])
-            Thread.sleep(forTimeInterval: 3)
-            sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 5)
-            logLine("prefs app scheme row=" + (sawRow ? "yes" : "no"))
-        }
-        shot("20-settings-root")
-        if !sawRow {
-            if prefs.staticTexts["Notifications"].waitForExistence(timeout: 4) {
-                prefs.staticTexts["Notifications"].tap()
-                Thread.sleep(forTimeInterval: 2)
-                shot("20b-settings-notifications")
-                sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 6)
-            }
-        }
-        if sawRow {
-            prefs.staticTexts["OtfProof"].tap()
-            Thread.sleep(forTimeInterval: 2)
-            shot("21-settings-app")
-            let sw = prefs.switches.firstMatch
-            if sw.waitForExistence(timeout: 5) {
-                if (sw.value as? String) == "0" { sw.tap(); logLine("switch turned on") } else { logLine("switch already on") }
-                Thread.sleep(forTimeInterval: 1)
-                shot("22-settings-switch")
-            } else { logLine("switch missing") }
-        } else { logLine("otfproof row missing in settings") }
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         ensureHome(springboard)
@@ -95,7 +51,7 @@ final class ProofTests: XCTestCase {
         shot("01-home-granted")
         let banner = springboard.staticTexts["Resting"]
         let bannerThere = banner.waitForExistence(timeout: 40)
-        logLine("banner=" + (bannerThere ? "yes" : "no"))
+        log("banner=" + (bannerThere ? "yes" : "no"))
         shot("02-banner")
         if bannerThere {
             banner.press(forDuration: 1.5)
@@ -116,7 +72,7 @@ final class ProofTests: XCTestCase {
         shot("05-nc-left")
         let row = springboard.staticTexts["Resting"]
         var rowThere = row.waitForExistence(timeout: 8)
-        logLine("nc-left row=" + (rowThere ? "yes" : "no"))
+        log("nc-left row=" + (rowThere ? "yes" : "no"))
         if !rowThere {
             let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
             let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6))
@@ -124,7 +80,7 @@ final class ProofTests: XCTestCase {
             Thread.sleep(forTimeInterval: 3)
             shot("06-nc-right")
             rowThere = row.waitForExistence(timeout: 8)
-            logLine("nc-right row=" + (rowThere ? "yes" : "no"))
+            log("nc-right row=" + (rowThere ? "yes" : "no"))
         }
         if rowThere {
             row.press(forDuration: 1.5)
@@ -141,7 +97,7 @@ final class ProofTests: XCTestCase {
         }
         XCTAssertTrue(true)
     }
-    func test1GalleryLock() throws {
+    func test1GalleryLock() throws async {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         ensureHome(springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
@@ -160,10 +116,6 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("11-home-with-widget")
-        lockSim()
-        shot("12-lock-list")
-        XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 2)
         let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
         _ = try await RestPlus15().perform()
         Thread.sleep(forTimeInterval: 1)
@@ -171,26 +123,10 @@ final class ProofTests: XCTestCase {
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
         XCTAssertTrue(true)
     }
-    func httpSync(_ method: String, _ url: String, _ body: String?) -> (Int, String) {
-        var req = URLRequest(url: URL(string: url)!)
-        req.httpMethod = method
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        if let b = body { req.httpBody = b.data(using: .utf8) }
-        var code = 0
-        var text = ""
-        let sem = DispatchSemaphore(value: 0)
-        URLSession.shared.dataTask(with: req) { d, r, _ in
-            code = (r as? HTTPURLResponse)?.statusCode ?? 0
-            text = String(data: d ?? Data(), encoding: .utf8) ?? ""
-            sem.signal()
-        }.resume()
-        sem.wait()
-        return (code, text)
-    }
     func test2RingChain() throws {
         let code = "ringchain-proof-1208"
         let put = httpSync("PUT", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, "{\"updatedAt\":0,\"snapshot\":{\"health\":{}}}")
-        logLine("ringchain put=" + String(put.0))
+        log("ringchain put=" + String(put.0))
         let app2 = XCUIApplication()
         app2.launchEnvironment = ["OTF_RING_TEST": "1"]
         app2.terminate()
@@ -202,7 +138,7 @@ final class ProofTests: XCTestCase {
         if app2.buttons["Allow"].waitForExistence(timeout: 5) { app2.buttons["Allow"].tap() }
         Thread.sleep(forTimeInterval: 30)
         let get = httpSync("GET", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, nil)
-        logLine("ringchain get=" + String(get.0) + " body=" + String(get.1.prefix(300)))
+        log("ringchain get=" + String(get.0) + " body=" + String(get.1.prefix(300)))
         var steps = -2
         if let d = get.1.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
             let snap = (j["snapshot"] as? [String: Any]) ?? j
