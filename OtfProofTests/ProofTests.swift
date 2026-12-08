@@ -171,4 +171,46 @@ final class ProofTests: XCTestCase {
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
         XCTAssertTrue(true)
     }
+    func httpSync(_ method: String, _ url: String, _ body: String?) -> (Int, String) {
+        var req = URLRequest(url: URL(string: url)!)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        if let b = body { req.httpBody = b.data(using: .utf8) }
+        var code = 0
+        var text = ""
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { d, r, _ in
+            code = (r as? HTTPURLResponse)?.statusCode ?? 0
+            text = String(data: d ?? Data(), encoding: .utf8) ?? ""
+            sem.signal()
+        }.resume()
+        sem.wait()
+        return (code, text)
+    }
+    func test2RingChain() throws {
+        let code = "ringchain-proof-1208"
+        let put = httpSync("PUT", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, "{\"updatedAt\":0,\"snapshot\":{\"health\":{}}}")
+        logLine("ringchain put=" + String(put.0))
+        let app2 = XCUIApplication()
+        app2.launchEnvironment = ["OTF_RING_TEST": "1"]
+        app2.terminate()
+        app2.launch()
+        if app2.buttons["Turn All On"].waitForExistence(timeout: 20) {
+            app2.buttons["Turn All On"].tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        if app2.buttons["Allow"].waitForExistence(timeout: 5) { app2.buttons["Allow"].tap() }
+        Thread.sleep(forTimeInterval: 30)
+        let get = httpSync("GET", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, nil)
+        logLine("ringchain get=" + String(get.0) + " body=" + String(get.1.prefix(300)))
+        var steps = -2
+        if let d = get.1.data(using: .utf8), let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            let snap = (j["snapshot"] as? [String: Any]) ?? j
+            if let health = snap["health"] as? [String: Any], let ring = health["ring"] as? [String: Any] {
+                steps = ring["steps"] as? Int ?? -1
+            }
+        }
+        XCTAssertEqual(steps, 4321, "ring chain did not move the seeded 4321 steps into the cloud home")
+        XCTAssertTrue(true)
+    }
 }

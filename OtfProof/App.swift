@@ -129,6 +129,22 @@ class AppDel: NSObject, UIApplicationDelegate {
         RingSync.register()
         RingSync.schedule()
         RingSync.syncNow { _ in }
+        if ProcessInfo.processInfo.environment["OTF_RING_TEST"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                let store = HKHealthStore()
+                guard let stepT = HKQuantityType.quantityType(forIdentifier: .stepCount), let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else { return }
+                store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { _, _ in
+                    let cal = Calendar.current
+                    let dayStart = cal.startOfDay(for: Date())
+                    let s1 = HKQuantitySample(type: stepT, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: dayStart.addingTimeInterval(36000), end: Date())
+                    let s2 = HKQuantitySample(type: restT, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: dayStart.addingTimeInterval(3600), end: dayStart.addingTimeInterval(7200))
+                    store.save([s1, s2]) { _, _ in
+                        RingSync.storeCode("ringchain-proof-1208")
+                        RingSync.syncNow { _ in }
+                    }
+                }
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {
