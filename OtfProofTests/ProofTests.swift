@@ -116,7 +116,8 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("11-home-with-widget")
-        let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
+        SharedStore.setRestEndsAt(Date().addingTimeInterval(60))
+        let before = SharedStore.restEndsAt() ?? Date()
         _ = try await RestPlus15().perform()
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
@@ -131,11 +132,17 @@ final class ProofTests: XCTestCase {
         app2.launchEnvironment = ["OTF_RING_TEST": "1"]
         app2.terminate()
         app2.launch()
-        if app2.buttons["Turn All On"].waitForExistence(timeout: 20) {
+        Thread.sleep(forTimeInterval: 8)
+        shot("20-health-sheet-window")
+        for label in ["Turn All On", "Allow", "Don't Allow"] {
+            log("sheetbtn " + label + "=" + (app2.buttons[label].exists ? "yes" : "no"))
+        }
+        if app2.buttons["Turn All On"].waitForExistence(timeout: 15) {
             app2.buttons["Turn All On"].tap()
             Thread.sleep(forTimeInterval: 1)
         }
         if app2.buttons["Allow"].waitForExistence(timeout: 5) { app2.buttons["Allow"].tap() }
+        shot("21-after-health-taps")
         Thread.sleep(forTimeInterval: 30)
         let get = httpSync("GET", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, nil)
         log("ringchain get=" + String(get.0) + " body=" + String(get.1.prefix(300)))
