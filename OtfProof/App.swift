@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import UserNotifications
+import HealthKit
 
 class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
     weak var web: WKWebView?
