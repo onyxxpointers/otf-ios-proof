@@ -24,6 +24,10 @@ jobs:
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
           xcrun simctl bootstatus "iPhone 16 Pro" -b || true
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
+          TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          for B in /opt/homebrew/bin/cliclick /usr/local/bin/cliclick /usr/bin/osascript; do
+            if [ -e "$B" ]; then sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_timestamp, flags) VALUES ('Accessibility', '$B', 0, 2, 1, 0, 0);" || true; fi
+          done
           open -a Simulator || true
           osascript -e 'tell application "Simulator" to activate' || true
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
