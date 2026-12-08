@@ -97,7 +97,7 @@ final class ProofTests: XCTestCase {
         }
         XCTAssertTrue(true)
     }
-    func test1GalleryLock() throws async {
+    func test1GalleryLock() async throws {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         ensureHome(springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
