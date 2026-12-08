@@ -19,6 +19,12 @@ targets:
       properties:
         NSSupportsLiveActivities: YES
         UILaunchScreen: {}
+        NSHealthShareUsageDescription: "OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself."
+        UIBackgroundModes:
+          - fetch
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - app.otf.proof.ringrefresh
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof

@@ -92,7 +92,15 @@ struct OtfProofApp: App {
 }
 
 class AppDel: NSObject, UIApplicationDelegate {
+    static func grabCode() {
+        Task { @MainActor in
+            guard let v = try? await BridgeHolder.shared.bridge.web?.evaluateJavaScript("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''"), let s = v as? String, !s.isEmpty else { return }
+            RingSync.storeCode(s)
+            RingSync.syncNow { _ in }
+        }
+    }
     func applicationDidBecomeActive(_ a: UIApplication) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { AppDel.grabCode() }
         let cmd = WidgetState.str("pendingCmd")
         if !cmd.isEmpty {
             WidgetState.set("pendingCmd", nil)
@@ -118,6 +126,10 @@ class AppDel: NSObject, UIApplicationDelegate {
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
         #endif
         center.delegate = BridgeHolder.shared.bridge
+        RingSync.register()
+        RingSync.schedule()
+        RingSync.syncNow { _ in }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
             if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {
                 LiveTimer.start(name: "Training (football or gym)")
