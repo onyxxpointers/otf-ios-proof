@@ -1,0 +1,96 @@
+name: ios-proof-m14
+on:
+  workflow_dispatch:
+  push:
+    branches: [main-m14]
+concurrency:
+  group: ios-proof-m14
+  cancel-in-progress: true
+permissions:
+  contents: write
+jobs:
+  proof:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: brew install xcodegen cliclick
+      - name: generate
+        run: xcodegen generate
+      - name: build
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
+      - name: preinstall
+        run: |
+          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
+          open -a Simulator || true
+          osascript -e 'tell application "Simulator" to activate' || true
+          APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
+          echo "app: $APP"
+          xcrun simctl install booted "$APP" || true
+          xcrun simctl privacy booted grant notifications app.otf.proof || true
+          xcrun simctl privacy booted grant live-activities app.otf.proof || true
+          xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
+      - name: test
+        continue-on-error: true
+        run: |
+          mkdir -p shots host-shots
+          export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
+          export SHOTS_DIR=$GITHUB_WORKSPACE/shots
+          ( for i in $(seq 1 90); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
+          SHOTPID=$!
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test
+          wait $SHOTPID || true
+          ls -la shots host-shots || true
+      - name: simshots
+        run: |
+          mkdir -p shots
+          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
+          echo "app: $APP"
+          xcrun simctl install booted "$APP" || true
+          xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
+          xcrun simctl launch booted app.otf.proof || true
+          for i in 1 2 3 4 5 6; do sleep 6; xcrun simctl io booted screenshot shots/live-$(printf %02d $i).png || true; done
+          xcrun simctl terminate booted app.otf.proof || true
+          ls -la shots || true
+      - name: ipa
+        run: |
+          xcodebuild archive -project OtfProof.xcodeproj -scheme OtfProof -destination "generic/platform=iOS" -archivePath build/OtfProof.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" || true
+          mkdir -p ipa/Payload
+          cp -R build/OtfProof.xcarchive/Products/Applications/OtfProof.app ipa/Payload/ 2>/dev/null || true
+          cd ipa && zip -qr ../OtfProof-unsigned.ipa Payload || true
+          ls -la .. || true
+      - name: lockshot
+        run: |
+          osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Lock" of menu "Device" of menu bar 1' || true
+          sleep 4
+          xcrun simctl io booted screenshot shots/lock-live-activity.png || true
+          ls -la shots || true
+      - name: extract
+        run: |
+          mkdir -p shots
+          cp host-shots/*.png shots/ 2>/dev/null || true
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shots || true
+          ls -la shots || true
+      - name: commit
+        run: |
+          git config user.name "otf-proof-bot"
+          git config user.email "bot@otf.local"
+          mkdir -p proofs
+          cp shots/* proofs/ 2>/dev/null || true
+          git add proofs || true
+          git commit -m "proof screenshots from simulator m14" || true
+          git push || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-proof-shots-m14
+          path: shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OtfProof-unsigned-ipa-m14
+          path: OtfProof-unsigned.ipa
+          if-no-files-found: ignore
