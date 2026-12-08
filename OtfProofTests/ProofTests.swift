@@ -10,18 +10,6 @@ final class ProofTests: XCTestCase {
         try? p.run()
         p.waitUntilExit()
     }
-    func shOut(_ args: [String]) -> String {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: args[0])
-        p.arguments = Array(args.dropFirst())
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        try? p.run()
-        p.waitUntilExit()
-        let d = out.fileHandleForReading.readDataToEndOfFile()
-        return String(data: d, encoding: .utf8) ?? ""
-    }
     func shotDir() -> String {
         let d = ProcessInfo.processInfo.environment["HOST_SHOTS_DIR"] ?? "/tmp/otfshots"
         try? FileManager.default.createDirectory(atPath: d, withIntermediateDirectories: true)
@@ -51,51 +39,6 @@ final class ProofTests: XCTestCase {
         sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"Lock\" of menu \"Device\" of menu bar 1"])
         Thread.sleep(forTimeInterval: 4)
     }
-    func winGeom() -> (x: Double, y: Double, w: Double, h: Double) {
-        let s = shOut(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\" to get {position, size} of window 1"])
-        let parts = s.split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) ?? 0 }
-        if parts.count >= 4 { return (parts[0], parts[1], parts[2], parts[3]) }
-        return (0, 0, 390, 872)
-    }
-    func hostPoint(_ dx: Double, _ dy: Double) -> (Int, Int) {
-        let g = winGeom()
-        let scale = g.w / 390.0
-        let title = g.h - 844.0 * scale
-        let x = g.x + dx * 390.0 * scale
-        let y = g.y + title + dy * 844.0 * scale
-        return (Int(x), Int(y))
-    }
-    func cliclick(_ seq: [String]) {
-        let joined = seq.joined(separator: " ")
-        sh(["/bin/sh", "-c", "C=$(command -v cliclick || true); if [ -n \"$C\" ]; then $C " + joined + "; fi"])
-    }
-    func focusSim() {
-        sh(["/usr/bin/osascript", "-e", "tell application \"Simulator\" to activate"])
-        sh(["/usr/bin/osascript", "-e", "tell application \"System Events\" to tell process \"Simulator\"\nset miniaturized of every window to false\nset bounds of window 1 to {0, 0, 390, 872}\nend tell"])
-        Thread.sleep(forTimeInterval: 2)
-    }
-    func hostTap(_ dx: Double, _ dy: Double) {
-        focusSim()
-        let p = hostPoint(dx, dy)
-        logLine("hostTap \(dx),\(dy) at \(p.0),\(p.1)")
-        cliclick(["c:\(p.0),\(p.1)"])
-        Thread.sleep(forTimeInterval: 1.5)
-    }
-    func hostDrag(_ dx1: Double, _ dy1: Double, _ dx2: Double, _ dy2: Double) {
-        focusSim()
-        let a = hostPoint(dx1, dy1)
-        let b = hostPoint(dx2, dy2)
-        logLine("hostDrag \(a.0),\(a.1) to \(b.0),\(b.1)")
-        cliclick(["dd:\(a.0),\(a.1)", "dm:\(b.0),\(b.1)", "du:\(b.0),\(b.1)"])
-        Thread.sleep(forTimeInterval: 2)
-    }
-    func hostLongPress(_ dx: Double, _ dy: Double, _ ms: Int) {
-        focusSim()
-        let p = hostPoint(dx, dy)
-        logLine("hostLongPress \(dx),\(dy) at \(p.0),\(p.1)")
-        cliclick(["dd:\(p.0),\(p.1)", "w:\(ms)", "du:\(p.0),\(p.1)"])
-        Thread.sleep(forTimeInterval: 2)
-    }
     func ensureHome(_ springboard: XCUIApplication) {
         for _ in 0...4 {
             if springboard.staticTexts["Search"].waitForExistence(timeout: 2) { return }
@@ -103,7 +46,7 @@ final class ProofTests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
         }
     }
-    func test0CentreFirst() throws {
+    func test0GrantAndCentre() throws {
         let app = XCUIApplication()
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -112,68 +55,106 @@ final class ProofTests: XCTestCase {
         app.terminate()
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
-        Thread.sleep(forTimeInterval: 4)
-        shot("00-home-before")
-        let app2 = XCUIApplication(bundleIdentifier: "app.otf.proof")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.617, dy: 0.253)).tap()
-        Thread.sleep(forTimeInterval: 4)
-        let iconTapWorked = app2.textFields.firstMatch.waitForExistence(timeout: 4)
-        logLine("t0 icon tap opened app=" + (iconTapWorked ? "yes" : "no"))
-        if iconTapWorked {
-            XCUIDevice.shared.press(.home)
-            Thread.sleep(forTimeInterval: 2)
-        }
-        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
-        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
-        let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
-        let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6))
-        leftTop.press(forDuration: 0.3, thenDragTo: leftMid, withVelocity: CGVector(dx: 0, dy: 500))
         Thread.sleep(forTimeInterval: 3)
-        shot("01-nc-left")
-        let row = springboard.staticTexts["Resting"]
-        var rowThere = row.waitForExistence(timeout: 8)
-        logLine("t0 nc-left row=" + (rowThere ? "yes" : "no"))
-        if !rowThere {
-            rightTop.press(forDuration: 0.3, thenDragTo: rightMid, withVelocity: CGVector(dx: 0, dy: 500))
-            Thread.sleep(forTimeInterval: 3)
-            shot("02-nc-right")
-            rowThere = row.waitForExistence(timeout: 8)
-            logLine("t0 nc-right row=" + (rowThere ? "yes" : "no"))
+        shot("00-home-after-terminate")
+        sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "App-Prefs:root=NOTIFICATIONS"])
+        Thread.sleep(forTimeInterval: 4)
+        let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        shot("20-settings-root")
+        var sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 6)
+        if !sawRow {
+            if prefs.staticTexts["Notifications"].waitForExistence(timeout: 4) {
+                prefs.staticTexts["Notifications"].tap()
+                Thread.sleep(forTimeInterval: 2)
+                shot("20b-settings-notifications")
+                sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 6)
+            }
         }
-        if !rowThere {
-            hostDrag(0.04, 0.02, 0.04, 0.6)
-            rowThere = row.waitForExistence(timeout: 6)
-            logLine("t0 nc-host row=" + (rowThere ? "yes" : "no"))
-        }
-        if rowThere {
-            row.press(forDuration: 1.5)
+        if sawRow {
+            prefs.staticTexts["OtfProof"].tap()
             Thread.sleep(forTimeInterval: 2)
-            shot("03-nc-expanded")
+            shot("21-settings-app")
+            let sw = prefs.switches.firstMatch
+            if sw.waitForExistence(timeout: 5) {
+                if (sw.value as? String) == "0" { sw.tap(); logLine("switch turned on") } else { logLine("switch already on") }
+                Thread.sleep(forTimeInterval: 1)
+                shot("22-settings-switch")
+            } else { logLine("switch missing") }
+        } else { logLine("otfproof row missing in settings") }
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2)
+        ensureHome(springboard)
+        Thread.sleep(forTimeInterval: 4)
+        shot("01-home-granted")
+        let banner = springboard.staticTexts["Resting"]
+        let bannerThere = banner.waitForExistence(timeout: 40)
+        logLine("banner=" + (bannerThere ? "yes" : "no"))
+        shot("02-banner")
+        if bannerThere {
+            banner.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            shot("03-banner-expanded")
             let plus = springboard.buttons["+15 s"]
             if plus.waitForExistence(timeout: 4) {
                 plus.tap()
                 Thread.sleep(forTimeInterval: 1.5)
-                shot("04-nc-after-plus")
-            } else {
-                hostTap(0.66, 0.30)
-                shot("04-nc-after-plus")
+                shot("04-banner-after-plus")
             }
+        }
+        ensureHome(springboard)
+        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
+        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
+        leftTop.press(forDuration: 0.5, thenDragTo: leftMid)
+        Thread.sleep(forTimeInterval: 3)
+        shot("05-nc-left")
+        let row = springboard.staticTexts["Resting"]
+        var rowThere = row.waitForExistence(timeout: 8)
+        logLine("nc-left row=" + (rowThere ? "yes" : "no"))
+        if !rowThere {
+            let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
+            let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6))
+            rightTop.press(forDuration: 0.5, thenDragTo: rightMid)
+            Thread.sleep(forTimeInterval: 3)
+            shot("06-nc-right")
+            rowThere = row.waitForExistence(timeout: 8)
+            logLine("nc-right row=" + (rowThere ? "yes" : "no"))
+        }
+        if rowThere {
+            row.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
+            shot("07-nc-expanded")
+            let plus2 = springboard.buttons["+15 s"]
+            if plus2.waitForExistence(timeout: 4) {
+                plus2.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                shot("08-nc-after-plus")
+            }
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 0.5, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+            Thread.sleep(forTimeInterval: 2)
         }
         XCTAssertTrue(true)
     }
     func test1GalleryLock() throws {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         ensureHome(springboard)
-        hostLongPress(0.5, 0.55, 1800)
-        shot("05-jiggle-or-menu")
-        hostTap(0.5, 0.42)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
-        shot("06-widget-gallery")
-        XCUIDevice.shared.press(.home)
+        shot("09-jiggle-or-menu")
+        let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
+        if addBtn.waitForExistence(timeout: 4) { addBtn.tap() }
+        Thread.sleep(forTimeInterval: 2)
+        let searchField = springboard.textFields.firstMatch
+        if searchField.waitForExistence(timeout: 5) { searchField.tap(); searchField.typeText("OtfProof") }
         Thread.sleep(forTimeInterval: 3)
-        shot("07-home-after-gallery")
+        shot("10-widget-gallery")
+        let addWidget = springboard.buttons["Add Widget"]
+        if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
+        Thread.sleep(forTimeInterval: 3)
+        ensureHome(springboard)
+        Thread.sleep(forTimeInterval: 3)
+        shot("11-home-with-widget")
         lockSim()
-        shot("08-lock")
+        shot("12-lock-list")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         let before = SharedStore.restEndsAt() ?? Date().addingTimeInterval(60)
