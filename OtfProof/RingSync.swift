@@ -10,10 +10,10 @@ enum RingSync {
     static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskID, using: nil) { task in
             guard let t = task as? BGAppRefreshTask else { return }
-            t.expirationHandler = { t.setTaskFinished(false) }
+            t.expirationHandler = { t.setTaskCompleted(success: false) }
             syncNow { _ in
                 schedule()
-                t.setTaskFinished(true)
+                t.setTaskCompleted(success: true)
             }
         }
     }
