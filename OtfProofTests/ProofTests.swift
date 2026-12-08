@@ -57,11 +57,18 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("00-home-after-terminate")
-        sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "App-Prefs:root=NOTIFICATIONS"])
-        Thread.sleep(forTimeInterval: 4)
         let prefs = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "prefs:root=NOTIFICATIONS"])
+        Thread.sleep(forTimeInterval: 3)
+        var sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 5)
+        logLine("prefs legacy scheme row=" + (sawRow ? "yes" : "no"))
+        if !sawRow {
+            sh(["/usr/bin/xcrun", "simctl", "openurl", "booted", "App-Prefs:root=NOTIFICATIONS"])
+            Thread.sleep(forTimeInterval: 3)
+            sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 5)
+            logLine("prefs app scheme row=" + (sawRow ? "yes" : "no"))
+        }
         shot("20-settings-root")
-        var sawRow = prefs.staticTexts["OtfProof"].waitForExistence(timeout: 6)
         if !sawRow {
             if prefs.staticTexts["Notifications"].waitForExistence(timeout: 4) {
                 prefs.staticTexts["Notifications"].tap()
