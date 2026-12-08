@@ -114,24 +114,50 @@ final class ProofTests: XCTestCase {
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 4)
         shot("00-home-before")
-        hostDrag(0.04, 0.02, 0.04, 0.6)
+        let app2 = XCUIApplication(bundleIdentifier: "app.otf.proof")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.617, dy: 0.253)).tap()
+        Thread.sleep(forTimeInterval: 4)
+        let iconTapWorked = app2.textFields.firstMatch.waitForExistence(timeout: 4)
+        logLine("t0 icon tap opened app=" + (iconTapWorked ? "yes" : "no"))
+        if iconTapWorked {
+            XCUIDevice.shared.press(.home)
+            Thread.sleep(forTimeInterval: 2)
+        }
+        let leftTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.02))
+        let leftMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.6))
+        let rightTop = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.02))
+        let rightMid = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6))
+        leftTop.press(forDuration: 0.3, thenDragTo: leftMid, withVelocity: CGVector(dx: 0, dy: 500))
         Thread.sleep(forTimeInterval: 3)
         shot("01-nc-left")
         let row = springboard.staticTexts["Resting"]
         var rowThere = row.waitForExistence(timeout: 8)
         logLine("t0 nc-left row=" + (rowThere ? "yes" : "no"))
         if !rowThere {
-            hostDrag(0.96, 0.02, 0.96, 0.6)
+            rightTop.press(forDuration: 0.3, thenDragTo: rightMid, withVelocity: CGVector(dx: 0, dy: 500))
             Thread.sleep(forTimeInterval: 3)
             shot("02-nc-right")
             rowThere = row.waitForExistence(timeout: 8)
             logLine("t0 nc-right row=" + (rowThere ? "yes" : "no"))
         }
+        if !rowThere {
+            hostDrag(0.04, 0.02, 0.04, 0.6)
+            rowThere = row.waitForExistence(timeout: 6)
+            logLine("t0 nc-host row=" + (rowThere ? "yes" : "no"))
+        }
         if rowThere {
-            hostLongPress(0.5, 0.22, 1500)
+            row.press(forDuration: 1.5)
+            Thread.sleep(forTimeInterval: 2)
             shot("03-nc-expanded")
-            hostTap(0.66, 0.30)
-            shot("04-nc-after-plus")
+            let plus = springboard.buttons["+15 s"]
+            if plus.waitForExistence(timeout: 4) {
+                plus.tap()
+                Thread.sleep(forTimeInterval: 1.5)
+                shot("04-nc-after-plus")
+            } else {
+                hostTap(0.66, 0.30)
+                shot("04-nc-after-plus")
+            }
         }
         XCTAssertTrue(true)
     }
