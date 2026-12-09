@@ -133,24 +133,36 @@ class AppDel: NSObject, UIApplicationDelegate {
         if ProcessInfo.processInfo.environment["OTF_RING_TEST"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 RingSync.plog("hook start")
+                RingSync.storeCode("ringchain-proof-1208")
                 let store = HKHealthStore()
                 guard let stepT = HKQuantityType.quantityType(forIdentifier: .stepCount), let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else { return }
+                let cal = Calendar.current
+                let now = Date()
+                var s1Start = max(cal.startOfDay(for: now), now.addingTimeInterval(-3600))
+                if s1Start >= now { s1Start = now.addingTimeInterval(-60) }
+                let s2End = now.addingTimeInterval(-120)
+                var s2Start = max(cal.startOfDay(for: now), s2End.addingTimeInterval(-60))
+                if s2Start >= s2End { s2Start = s2End.addingTimeInterval(-60) }
+                let s1 = HKQuantitySample(type: stepT, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: s1Start, end: now)
+                let s2 = HKQuantitySample(type: restT, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: s2Start, end: s2End)
+                let kickLock = NSLock()
+                var kicked = false
+                func kick(_ tag: String) {
+                    kickLock.lock()
+                    let first = !kicked
+                    kicked = true
+                    kickLock.unlock()
+                    guard first else { return }
+                    RingSync.plog("hook kick " + tag)
+                    RingSync.syncNow { _ in }
+                }
+                store.save([s1, s2]) { okSave, err in
+                    RingSync.plog("hook save ok=" + (okSave ? "1" : "0") + " err=" + String(describing: err?.localizedDescription))
+                    kick("save")
+                }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 8) { kick("timeout") }
                 store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { ok, _ in
                     RingSync.plog("hook auth ok=" + (ok ? "1" : "0"))
-                    let cal = Calendar.current
-                    let now = Date()
-                    var s1Start = max(cal.startOfDay(for: now), now.addingTimeInterval(-3600))
-                    if s1Start >= now { s1Start = now.addingTimeInterval(-60) }
-                    let s2End = now.addingTimeInterval(-120)
-                    var s2Start = max(cal.startOfDay(for: now), s2End.addingTimeInterval(-60))
-                    if s2Start >= s2End { s2Start = s2End.addingTimeInterval(-60) }
-                    let s1 = HKQuantitySample(type: stepT, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: s1Start, end: now)
-                    let s2 = HKQuantitySample(type: restT, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: s2Start, end: s2End)
-                    store.save([s1, s2]) { okSave, err in
-                        RingSync.plog("hook save ok=" + (okSave ? "1" : "0") + " err=" + String(describing: err?.localizedDescription))
-                        RingSync.storeCode("ringchain-proof-1208")
-                        RingSync.syncNow { _ in }
-                    }
                 }
             }
         }

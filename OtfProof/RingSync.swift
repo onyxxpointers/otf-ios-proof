@@ -55,17 +55,30 @@ enum RingSync {
               let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate),
               let hrvT = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN),
               let sleepT = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { done(false); return }
-        store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
-            plog("syncAuth ok=" + (ok ? "1" : "0"))
-            guard ok else { done(false); return }
+        let lock = NSLock()
+        var started = false
+        func begin(_ tag: String) {
+            lock.lock()
+            let first = !started
+            started = true
+            lock.unlock()
+            guard first else { return }
+            plog("syncPath " + tag)
             collect(store: store) { days, today in
                 plog("collect days=" + String(days.count) + " todaySteps=" + String(describing: today["steps"]))
+                guard !days.isEmpty else { plog("collect empty skip"); done(false); return }
                 upload(code: code, days: days, today: today) { ok2 in
                     plog("upload ok=" + (ok2 ? "1" : "0"))
                     done(ok2)
                 }
             }
         }
+        store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
+            plog("syncAuth ok=" + (ok ? "1" : "0"))
+            guard ok else { return }
+            begin("auth")
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 8) { begin("timeout") }
     }
 
     static func collect(store: HKHealthStore, _ done: @escaping ([[String: Any]], [String: Any]) -> Void) {
