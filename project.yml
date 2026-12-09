@@ -60,6 +60,9 @@ targets:
     sources:
       - OtfProofTests
       - path: OtfProofWidget/Shared.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
     dependencies:
       - target: OtfProof
 schemes:

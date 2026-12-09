@@ -25,7 +25,12 @@ jobs:
           echo "runtime=$RT type=$DT"
           xcrun simctl list devices available | grep -q "iPhone 16 Pro" || xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
       - name: build
-        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+        run: |
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          mkdir -p shots
+          cat OtfProof/OtfProof.entitlements > shots/ents.txt 2>&1 || true
+          codesign -d --entitlements :- build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
+          ls -la build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
       - name: preinstall
         run: |
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
