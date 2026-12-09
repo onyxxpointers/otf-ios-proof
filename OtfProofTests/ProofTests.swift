@@ -124,7 +124,7 @@ final class ProofTests: XCTestCase {
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
         XCTAssertTrue(true)
     }
-    func test2RingChain() throws {
+    func test00RingChain() throws {
         let code = "ringchain-proof-1208"
         let put = httpSync("PUT", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, "{\"updatedAt\":0,\"snapshot\":{\"health\":{}}}")
         log("ringchain put=" + String(put.0))
@@ -132,16 +132,31 @@ final class ProofTests: XCTestCase {
         app2.launchEnvironment = ["OTF_RING_TEST": "1"]
         app2.terminate()
         app2.launch()
-        Thread.sleep(forTimeInterval: 8)
-        shot("20-health-sheet-window")
-        for label in ["Turn All On", "Allow", "Don't Allow"] {
-            log("sheetbtn " + label + "=" + (app2.buttons[label].exists ? "yes" : "no"))
+        Thread.sleep(forTimeInterval: 2)
+        log("ringlaunch state=" + String(app2.state.rawValue))
+        if app2.state != .runningForeground {
+            app2.launch()
+            Thread.sleep(forTimeInterval: 3)
+            log("ringlaunch2 state=" + String(app2.state.rawValue))
         }
-        if app2.buttons["Turn All On"].waitForExistence(timeout: 15) {
+        Thread.sleep(forTimeInterval: 6)
+        shot("20-health-sheet-window")
+        let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Turn All On", "Allow", "Don't Allow"] {
+            log("sheetbtn " + label + "=" + (app2.buttons[label].exists ? "yes" : "no") + " sb=" + (sb.buttons[label].exists ? "yes" : "no"))
+        }
+        if app2.buttons["Turn All On"].waitForExistence(timeout: 10) {
             app2.buttons["Turn All On"].tap()
             Thread.sleep(forTimeInterval: 1)
+        } else if sb.buttons["Turn All On"].waitForExistence(timeout: 5) {
+            sb.buttons["Turn All On"].tap()
+            Thread.sleep(forTimeInterval: 1)
         }
-        if app2.buttons["Allow"].waitForExistence(timeout: 5) { app2.buttons["Allow"].tap() }
+        if app2.buttons["Allow"].waitForExistence(timeout: 5) {
+            app2.buttons["Allow"].tap()
+        } else if sb.buttons["Allow"].waitForExistence(timeout: 5) {
+            sb.buttons["Allow"].tap()
+        }
         shot("21-after-health-taps")
         Thread.sleep(forTimeInterval: 30)
         let get = httpSync("GET", "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev/state?code=" + code, nil)
