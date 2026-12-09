@@ -36,19 +36,34 @@ enum RingSync {
         return f.string(from: d)
     }
 
+    static func plog(_ s: String) {
+        guard let u = URL(string: syncURL + "/prooflog") else { return }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = ("{\"line\":\"" + s + "\"}").data(using: .utf8)
+        URLSession.shared.dataTask(with: req).resume()
+    }
+
     static func syncNow(_ done: @escaping (Bool) -> Void) {
-        guard HKHealthStore.isHealthDataAvailable() else { done(false); return }
+        guard HKHealthStore.isHealthDataAvailable() else { plog("syncNow no-health"); done(false); return }
         let code = group?.string(forKey: "otfCode") ?? ""
-        guard !code.isEmpty else { done(false); return }
+        guard !code.isEmpty else { plog("syncNoCode"); done(false); return }
+        plog("syncNow enter")
         let store = HKHealthStore()
         guard let stepT = HKQuantityType.quantityType(forIdentifier: .stepCount),
               let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate),
               let hrvT = HKQuantityType.quantityType(forIdentifier: .heartRateVariabilitySDNN),
               let sleepT = HKObjectType.categoryType(forIdentifier: .sleepAnalysis) else { done(false); return }
         store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
+            plog("syncAuth ok=" + (ok ? "1" : "0"))
             guard ok else { done(false); return }
             collect(store: store) { days, today in
-                upload(code: code, days: days, today: today) { done($0) }
+                plog("collect days=" + String(days.count) + " todaySteps=" + String(describing: today["steps"]))
+                upload(code: code, days: days, today: today) { ok2 in
+                    plog("upload ok=" + (ok2 ? "1" : "0"))
+                    done(ok2)
+                }
             }
         }
     }
