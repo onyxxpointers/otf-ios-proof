@@ -136,9 +136,14 @@ class AppDel: NSObject, UIApplicationDelegate {
                 guard let stepT = HKQuantityType.quantityType(forIdentifier: .stepCount), let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else { return }
                 store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { _, _ in
                     let cal = Calendar.current
-                    let dayStart = cal.startOfDay(for: Date())
-                    let s1 = HKQuantitySample(type: stepT, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: dayStart.addingTimeInterval(36000), end: Date())
-                    let s2 = HKQuantitySample(type: restT, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: dayStart.addingTimeInterval(3600), end: dayStart.addingTimeInterval(7200))
+                    let now = Date()
+                    var s1Start = max(cal.startOfDay(for: now), now.addingTimeInterval(-3600))
+                    if s1Start >= now { s1Start = now.addingTimeInterval(-60) }
+                    let s2End = now.addingTimeInterval(-120)
+                    var s2Start = max(cal.startOfDay(for: now), s2End.addingTimeInterval(-60))
+                    if s2Start >= s2End { s2Start = s2End.addingTimeInterval(-60) }
+                    let s1 = HKQuantitySample(type: stepT, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: s1Start, end: now)
+                    let s2 = HKQuantitySample(type: restT, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: s2Start, end: s2End)
                     store.save([s1, s2]) { _, _ in
                         RingSync.storeCode("ringchain-proof-1208")
                         RingSync.syncNow { _ in }
