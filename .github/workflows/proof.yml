@@ -25,7 +25,7 @@ jobs:
           echo "runtime=$RT type=$DT"
           xcrun simctl list devices available | grep -q "iPhone 16 Pro" || xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
       - name: build
-        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
+        run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
       - name: preinstall
         run: |
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
@@ -57,7 +57,7 @@ jobs:
           ( for i in $(seq 1 90); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           set +e
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
           TESTEXIT=$?
           echo "xcodebuild-test-exit=$TESTEXIT" > shots/testexit.txt
           set -e
