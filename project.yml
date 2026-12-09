@@ -32,6 +32,7 @@ targets:
       path: OtfProof/OtfProof.entitlements
       properties:
         com.apple.security.application-groups: ["group.otf.proof"]
+        com.apple.developer.healthkit: true
     dependencies:
       - target: OtfProofWidget
   OtfProofWidget:
