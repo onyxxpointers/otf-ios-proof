@@ -16,7 +16,14 @@ jobs:
       - name: tools
         run: brew install xcodegen cliclick
       - name: generate
-        run: xcodegen generate
+        run: |
+          xcodegen generate
+          RT=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1)
+          DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" | head -1)
+          if [ -z "$DT" ]; then DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
+          if [ -z "$DT" ]; then DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
+          echo "runtime=$RT type=$DT"
+          xcrun simctl list devices available | grep -q "iPhone 16 Pro" || xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
       - name: build
         run: xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build
       - name: preinstall
