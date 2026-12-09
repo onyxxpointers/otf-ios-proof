@@ -161,9 +161,6 @@ class AppDel: NSObject, UIApplicationDelegate {
                     kick("save")
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 8) { kick("timeout") }
-                store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { ok, _ in
-                    RingSync.plog("hook auth ok=" + (ok ? "1" : "0"))
-                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }

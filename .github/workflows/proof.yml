@@ -40,8 +40,12 @@ jobs:
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
           echo "app: $APP"
           xcrun simctl install booted "$APP" || true
+          mkdir -p shots
           xcrun simctl privacy booted grant notifications app.otf.proof || true
-          xcrun simctl privacy booted grant health app.otf.proof || true
+          set +e
+          xcrun simctl privacy booted grant health app.otf.proof > shots/healthgrant.txt 2>&1
+          echo "health-grant-exit=$?" >> shots/healthgrant.txt
+          set -e
           xcrun simctl privacy booted grant live-activities app.otf.proof || true
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - name: test

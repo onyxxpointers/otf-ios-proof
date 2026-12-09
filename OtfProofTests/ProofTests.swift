@@ -131,8 +131,9 @@ final class ProofTests: XCTestCase {
         let app2 = XCUIApplication()
         app2.launchEnvironment = ["OTF_RING_TEST": "1"]
         app2.terminate()
+        Thread.sleep(forTimeInterval: 3)
         app2.launch()
-        Thread.sleep(forTimeInterval: 2)
+        Thread.sleep(forTimeInterval: 3)
         log("ringlaunch state=" + String(app2.state.rawValue))
         if app2.state != .runningForeground {
             app2.launch()

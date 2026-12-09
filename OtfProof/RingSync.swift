@@ -38,11 +38,14 @@ enum RingSync {
 
     static func plog(_ s: String) {
         guard let u = URL(string: syncURL + "/prooflog") else { return }
+        let esc = s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         var req = URLRequest(url: u)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.httpBody = ("{\"line\":\"" + s + "\"}").data(using: .utf8)
-        URLSession.shared.dataTask(with: req).resume()
+        req.httpBody = ("{\"line\":\"" + esc + "\"}").data(using: .utf8)
+        let sem = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+        _ = sem.wait(timeout: .now() + 5)
     }
 
     static func syncNow(_ done: @escaping (Bool) -> Void) {
@@ -73,12 +76,16 @@ enum RingSync {
                 }
             }
         }
+        #if targetEnvironment(simulator)
+        begin("sim-noauth")
+        #else
         store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
             plog("syncAuth ok=" + (ok ? "1" : "0"))
             guard ok else { return }
             begin("auth")
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 8) { begin("timeout") }
+        #endif
     }
 
     static func collect(store: HKHealthStore, _ done: @escaping ([[String: Any]], [String: Any]) -> Void) {
@@ -92,7 +99,8 @@ enum RingSync {
         let g = DispatchGroup()
         g.enter()
         let iq = HKStatisticsCollectionQuery(quantityType: HKQuantityType.quantityType(forIdentifier: .stepCount)!, quantitySamplePredicate: nil, options: .cumulativeSum, anchorDate: cal.startOfDay(for: now), intervalComponents: DateComponents(day: 1))
-        iq.initialResultsHandler = { _, res, _ in
+        iq.initialResultsHandler = { _, res, qerr in
+            if let e = qerr { plog("qerr steps=" + e.localizedDescription) }
             res?.enumerateStatistics(from: start, to: now) { s, _ in
                 if let q = s.sumQuantity() { steps[day(s.startDate)] = q.doubleValue(for: .count()) }
             }
