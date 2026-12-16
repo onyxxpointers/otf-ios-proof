@@ -61,6 +61,14 @@ jobs:
           echo "health-grant-exit=$?" >> shots/healthgrant.txt
           set -e
           xcrun simctl privacy booted grant live-activities app.otf.proof || true
+          SIMTCC="$HOME/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices | grep -m1 Booted | sed -E 's/.*\(([0-9A-Fa-f-]+)\) \(Booted\).*/\1/')/data/Library/TCC/TCC.db"
+          echo "simtcc=$SIMTCC" >> shots/healthgrant.txt
+          sqlite3 "$SIMTCC" ".schema access" > shots/tccschema.txt 2>&1 || true
+          sqlite3 "$SIMTCC" "select service,client,auth_value from access;" > shots/tccrows.txt 2>&1 || true
+          sqlite3 "$SIMTCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value) VALUES ('kTCCServiceHealth', 'app.otf.proof', 0, 2);" >> shots/tccschema.txt 2>&1 || true
+          sqlite3 "$SIMTCC" "select service,client,auth_value from access where service like '%Health%';" >> shots/tccrows.txt 2>&1 || true
+          DEVDIR=$(dirname "$(dirname "$(dirname "$SIMTCC")")")
+          find "$DEVDIR/Library" -iname "*health*" -maxdepth 4 > shots/healthpaths.txt 2>&1 || true
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - name: test
         continue-on-error: true
