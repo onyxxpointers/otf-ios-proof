@@ -76,16 +76,12 @@ enum RingSync {
                 }
             }
         }
-        #if targetEnvironment(simulator)
-        begin("sim-noauth")
-        #else
         store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
             plog("syncAuth ok=" + (ok ? "1" : "0"))
             guard ok else { return }
             begin("auth")
         }
         DispatchQueue.global().asyncAfter(deadline: .now() + 8) { begin("timeout") }
-        #endif
     }
 
     static func collect(store: HKHealthStore, _ done: @escaping ([[String: Any]], [String: Any]) -> Void) {

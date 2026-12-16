@@ -9,8 +9,8 @@ on:
   push:
     branches: [main]
 concurrency:
-  group: ios-proof
-  cancel-in-progress: true
+  group: ios-proof-${{ github.run_id }}
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
