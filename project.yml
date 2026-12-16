@@ -29,8 +29,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof
         CODE_SIGN_ENTITLEMENTS: OtfProof/OtfProof.entitlements
-    entitlements:
-      path: OtfProof/OtfProof.entitlements
     dependencies:
       - target: OtfProofWidget
   OtfProofWidget:

@@ -118,6 +118,7 @@ jobs:
           cp shots/* proofs/ 2>/dev/null || true
           git add proofs || true
           git commit -m "proof screenshots from simulator" || true
+          git pull --rebase || true
           git push || true
       - uses: actions/upload-artifact@v4
         with:
