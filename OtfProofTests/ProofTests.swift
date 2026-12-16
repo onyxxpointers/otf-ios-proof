@@ -143,14 +143,14 @@ final class ProofTests: XCTestCase {
         Thread.sleep(forTimeInterval: 6)
         shot("20-health-sheet-window")
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        for label in ["Turn All On", "Allow", "Don't Allow"] {
+        for label in ["Turn On All", "Allow", "Don't Allow"] {
             log("sheetbtn " + label + "=" + (app2.buttons[label].exists ? "yes" : "no") + " sb=" + (sb.buttons[label].exists ? "yes" : "no"))
         }
-        if app2.buttons["Turn All On"].waitForExistence(timeout: 10) {
-            app2.buttons["Turn All On"].tap()
+        if app2.buttons["Turn On All"].waitForExistence(timeout: 10) {
+            app2.buttons["Turn On All"].tap()
             Thread.sleep(forTimeInterval: 1)
-        } else if sb.buttons["Turn All On"].waitForExistence(timeout: 5) {
-            sb.buttons["Turn All On"].tap()
+        } else if sb.buttons["Turn On All"].waitForExistence(timeout: 5) {
+            sb.buttons["Turn On All"].tap()
             Thread.sleep(forTimeInterval: 1)
         }
         if app2.buttons["Allow"].waitForExistence(timeout: 5) {
