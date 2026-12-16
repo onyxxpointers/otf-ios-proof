@@ -156,11 +156,19 @@ class AppDel: NSObject, UIApplicationDelegate {
                     RingSync.plog("hook kick " + tag)
                     RingSync.syncNow { _ in }
                 }
-                store.save([s1, s2]) { okSave, err in
-                    RingSync.plog("hook save ok=" + (okSave ? "1" : "0") + " err=" + String(describing: err?.localizedDescription))
-                    kick("save")
+                func trySave(_ tag: String) {
+                    store.save([s1, s2]) { okSave, err in
+                        RingSync.plog("hook save " + tag + " ok=" + (okSave ? "1" : "0") + " err=" + String(describing: err?.localizedDescription))
+                        if okSave { kick("save-" + tag) }
+                    }
                 }
-                DispatchQueue.global().asyncAfter(deadline: .now() + 8) { kick("timeout") }
+                trySave("t3")
+                DispatchQueue.global().asyncAfter(deadline: .now() + 14) { trySave("t14") }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 24) { trySave("t24") }
+                store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { ok, _ in
+                    RingSync.plog("hook auth ok=" + (ok ? "1" : "0"))
+                    if ok { trySave("auth") }
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }
