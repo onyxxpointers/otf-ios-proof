@@ -134,6 +134,7 @@ class AppDel: NSObject, UIApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 RingSync.plog("hook start")
                 RingSync.storeCode("ringchain-proof-1208")
+                RingSync.syncNow { _ in }
                 let store = HKHealthStore()
                 guard let stepT = HKQuantityType.quantityType(forIdentifier: .stepCount), let restT = HKQuantityType.quantityType(forIdentifier: .restingHeartRate) else { return }
                 let cal = Calendar.current
@@ -165,10 +166,6 @@ class AppDel: NSObject, UIApplicationDelegate {
                 trySave("t3")
                 DispatchQueue.global().asyncAfter(deadline: .now() + 14) { trySave("t14") }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 24) { trySave("t24") }
-                store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT]) { ok, _ in
-                    RingSync.plog("hook auth ok=" + (ok ? "1" : "0"))
-                    if ok { trySave("auth") }
-                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }

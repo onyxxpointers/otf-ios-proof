@@ -76,7 +76,7 @@ enum RingSync {
                 }
             }
         }
-        store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
+        store.requestAuthorization(toShare: [stepT, restT], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
             plog("syncAuth ok=" + (ok ? "1" : "0"))
             guard ok else { return }
             begin("auth")
