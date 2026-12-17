@@ -5,289 +5,217 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "1D85C9C5-CC1A-4F69-953C-EEB97E52A13C.png",
+        "exportedFileName" : "DBAAEF8A-86D2-4147-8C7A-7BC9E2C144AF.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "21-after-health-taps_0_4C90354F-A6FF-481D-924E-1CCD976B4E96.png",
-        "timestamp" : 1797464166.685
+        "suggestedHumanReadableName" : "21-after-health-taps_0_73AA0610-2B63-4DE5-B273-FD7C8AE3F28B.png",
+        "timestamp" : 1797467188.051
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "1E8E941E-17FA-424F-84C5-36128A7786B8.txt",
+        "exportedFileName" : "C2C3E095-6D85-43FE-AFA1-F4154134C6BA",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "App UI hierarchy for com.apple_0_47D6A008-3F17-4BC8-9DBE-4654C79055E2.springboard",
-        "timestamp" : 1797464166.106
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-17 at 12.26.27 AM",
+        "timestamp" : 1797467187.224
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "A9C0EFBE-7261-4374-BA72-5E7DDD3036D9",
+        "exportedFileName" : "4053014C-F2DE-466B-8640-66B66780BD9A",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "UI Snapshot 2026-12-16 at 11.36.06 PM",
-        "timestamp" : 1797464166.106
+        "suggestedHumanReadableName" : "Synthesized Event 2026-12-17 at 12.26.27 AM",
+        "timestamp" : 1797467187.741
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "265867B3-C314-48BB-B531-C8DBB80ECD0F.txt",
+        "exportedFileName" : "CC0B45AD-E763-4518-B076-65D33D71FF58.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_B7E5B61F-895E-45CB-8A73-84117324756F.txt",
-        "timestamp" : 1797464165.86
+        "suggestedHumanReadableName" : "App UI hierarchy for com.apple_0_CBF53AF1-2FBF-4418-9B59-DD57D57B37BC.springboard",
+        "timestamp" : 1797467185.813
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "BA259093-AC59-4579-8C18-F4CC4116D19C.txt",
+        "exportedFileName" : "8E348497-DBC5-4177-8905-8B59F070063C",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_46A2D4DA-CE15-482A-9475-D1F3EB221577.txt",
-        "timestamp" : 1797464164.856
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-17 at 12.26.25 AM",
+        "timestamp" : 1797467185.814
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "29D6DC95-1767-4BE3-954B-AAE5EEC93D1E.txt",
+        "exportedFileName" : "72C9391E-3980-409E-AA99-FDCA31D1A54C.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_4226FCED-C4E9-40A8-92F7-64F5AB31C4D8.txt",
-        "timestamp" : 1797464163.851
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_D477EFF8-D373-4DA8-B561-2E1733CE7411.txt",
+        "timestamp" : 1797467185.697
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "C2CF5261-63C8-4DBF-8EC7-021D20B6F622.txt",
+        "exportedFileName" : "3ABA0A50-F6AF-4E06-B2FE-AC2038650ED1.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_F104125D-5AF6-42FB-9F0F-2C378BE4FF22.txt",
-        "timestamp" : 1797464163.005
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_8BAFF73D-1A54-4417-827A-6020483F755D.txt",
+        "timestamp" : 1797467184.736
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "9D8F52B4-F16F-4912-A119-F35150155FA5.txt",
+        "exportedFileName" : "7B9B119D-88DC-440B-A226-343A31553D83.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_381359E8-9C55-41AF-9679-265EAC782652.txt",
-        "timestamp" : 1797464162.63
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_0DED28AF-11F4-42B6-A677-367771D62651.txt",
+        "timestamp" : 1797467183.77
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "B0103335-8840-47CE-9FFD-410D64128927.txt",
+        "exportedFileName" : "46226D4F-A3F3-463D-B470-98E5DC575F7C.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_0EC6FBD6-09B2-4B49-AEC7-756DDA809A7F.txt",
-        "timestamp" : 1797464158.705
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_CB429C7B-B985-45FC-966E-499562C86AC5.txt",
+        "timestamp" : 1797467182.705
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "B697181D-380E-4801-8AD4-EAC19516E5DF.txt",
+        "exportedFileName" : "04F284B3-377B-4F6C-98A5-5178CA16FD09.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_94F28705-F4AD-47FC-A328-91883B094899.txt",
-        "timestamp" : 1797464157.717
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_1A440383-17F9-44F2-889D-A414388C967A.txt",
+        "timestamp" : 1797467181.722
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "1E1B0D8F-47AD-407B-83EC-E5A18D609460.txt",
+        "exportedFileName" : "6817E0B1-DE11-4BBC-89A1-C7EA9EAE9BE6.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_F1AE7435-5244-4988-AF67-59B9A232C667.txt",
-        "timestamp" : 1797464156.766
+        "suggestedHumanReadableName" : "App UI hierarchy for app.otf_0_9DDD353F-1127-45F2-9145-55E5EF86809B.proof",
+        "timestamp" : 1797467180.619
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "F232E017-F2B4-43D0-8F72-87A869ECDD6E.txt",
+        "exportedFileName" : "BFCBFF2D-0DDC-4E86-BD25-732103A8C353",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_7DE1A823-AD58-4A13-A1FA-214B5D87F739.txt",
-        "timestamp" : 1797464155.716
+        "suggestedHumanReadableName" : "UI Snapshot 2026-12-17 at 12.26.20 AM",
+        "timestamp" : 1797467180.619
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "ED5078F4-58B7-4A23-81A1-2B8487FCD99F.txt",
+        "exportedFileName" : "10ABB3F5-3388-434D-95C5-D32C327852F1.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Allow\" Button`_0_3ACB0E25-44F0-43EE-A5CE-25E5E6969FEB.txt",
-        "timestamp" : 1797464154.748
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_B2E90E77-C8D7-4E63-8D98-305D1C66170B.txt",
+        "timestamp" : 1797467180.431
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "DEB9A84D-822B-45DF-8CB7-512DE0387A6B.txt",
+        "exportedFileName" : "3F0886AE-BA44-4B5D-89A0-DB999404ADFC.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "App UI hierarchy for com.apple_0_0DEFD946-337C-49A3-B42E-5F0BF1809793.springboard",
-        "timestamp" : 1797464153.665
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_7E94AFBE-50FB-4FE5-AFB0-9F856CB9793F.txt",
+        "timestamp" : 1797467179.447
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "B69B9B40-AADD-405A-A6CD-0BC721B18A08",
+        "exportedFileName" : "99669DFF-87A2-45C5-A3BD-1D4164B42DDD.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "UI Snapshot 2026-12-16 at 11.35.53 PM",
-        "timestamp" : 1797464153.665
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_6D522E29-6875-45BD-82F2-BDF08AADF7BF.txt",
+        "timestamp" : 1797467178.453
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "50B07788-907B-4010-AA95-E549772359A7.txt",
+        "exportedFileName" : "7FB2D220-0A8B-47DD-A971-ED4A7F100092.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_B872F0CD-010B-4ECA-9C53-EC768B4580CC.txt",
-        "timestamp" : 1797464153.163
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_2A798833-B07B-4325-A8ED-56A7696529E2.txt",
+        "timestamp" : 1797467177.447
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "76F91B7F-68D7-47A2-A21C-631C391C5F99.txt",
+        "exportedFileName" : "F3CB6B59-AD96-4B46-899D-A50EBA002A46.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_776065B3-CF97-4A54-9EAC-022A7EF8ADF7.txt",
-        "timestamp" : 1797464152.185
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_7AB8807E-9F30-4E76-B4D3-6032ECC35099.txt",
+        "timestamp" : 1797467176.429
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "7B8AF540-6EC0-4520-AE55-D2E4671B9A8E.txt",
+        "exportedFileName" : "93368B6F-110C-4DD4-ADCC-4493479B1EE7.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_7D40069F-A8F2-4ACA-AAC6-F32C4FF47AAE.txt",
-        "timestamp" : 1797464151.228
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_67DA84A8-8F5E-4B71-A475-C0E048A9A915.txt",
+        "timestamp" : 1797467175.622
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "B5D72042-24A9-4608-B77B-3EB1B229A773.txt",
+        "exportedFileName" : "ADD6D9EB-A544-439B-A5DE-D33169CAB819.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_95F8A8EC-3884-4A37-A95C-CD08C9E7644C.txt",
-        "timestamp" : 1797464150.177
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_F6C3103A-5395-4A2E-BE5E-411814C2123E.txt",
+        "timestamp" : 1797467174.468
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "BAEAEA1F-10B7-42C0-BA60-CCF9C0CF3D0E.txt",
+        "exportedFileName" : "5D76E56B-8E48-402F-8527-DD56E8315AE1.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_97A51DEA-60B1-4F49-B2F9-6C77172FC01D.txt",
-        "timestamp" : 1797464149.786
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_E0F8D31C-01DD-4EC6-BA98-3DBBEDEB2EA9.txt",
+        "timestamp" : 1797467173.487
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "0D0FFDBD-6ECE-45FF-9577-D10F9052FB97.txt",
+        "exportedFileName" : "2A4BA98C-7170-42D4-B3A6-5552B7944DD5.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_0BD7233B-8C21-48EF-988F-F003D3F10FC6.txt",
-        "timestamp" : 1797464146.001
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_5480FE18-13B2-4FCD-B6DC-BA3B95D3BBF0.txt",
+        "timestamp" : 1797467172.458
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "938E7ACD-FD4C-483B-B451-23BEBAA141C3.txt",
+        "exportedFileName" : "963A2B38-0E0B-4C7E-BA25-EA794A0B50BB.txt",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_A225CF17-4BB1-4EA5-B0BA-8E8C03B932FC.txt",
-        "timestamp" : 1797464144.997
+        "suggestedHumanReadableName" : "Debug description for `\"Turn On All\" Button`_0_06DFE740-D7CE-47D2-B450-54B89CDC94AA.txt",
+        "timestamp" : 1797467171.485
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "96B55B19-9729-4C71-B919-F0272BF364B5.txt",
+        "exportedFileName" : "70744016-5F34-4B11-A6A0-FD5D64EE7D11.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_BF5A2B46-05EF-4917-B9B0-07601A533C0C.txt",
-        "timestamp" : 1797464144.036
+        "suggestedHumanReadableName" : "20-health-sheet-window_0_34229B3D-1351-4A3E-AA0C-92A0E0FC5954.png",
+        "timestamp" : 1797467168.696
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "38682691-E09E-4711-BA18-29BBFC6E1D3A.txt",
+        "exportedFileName" : "FA27B63C-4775-46F6-9D1C-02D931201864.mp4",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_8075379A-034B-4C77-8F83-7C547B3F82E2.txt",
-        "timestamp" : 1797464143.071
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "831B3FD5-E48B-4327-9039-7B78C745CB30.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_E2B603B6-6879-4544-97B1-FDDA1B54CA20.txt",
-        "timestamp" : 1797464142.008
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "1171DE40-6F90-49F4-A709-3E16140099F1.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_A68A55C8-C71E-459B-AC1A-290FE23ECCDA.txt",
-        "timestamp" : 1797464141.053
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "4246D8B8-7D9A-4AFB-BD51-82D4B35340B7.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_4D88E195-C41A-4F75-924E-01266B656CAA.txt",
-        "timestamp" : 1797464140.081
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "58D6083A-E6E1-490F-8BA5-46585E07F756.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_2C4013F8-DCE1-4CE4-B9DC-DC9CEFC7F7A0.txt",
-        "timestamp" : 1797464139.006
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "8F3CFEB9-5927-4F72-9132-4FF547C31E01.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_B9211072-1009-4521-A053-A837C621668F.txt",
-        "timestamp" : 1797464138.065
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "4F994F7F-145B-4CBB-80DF-B12554186BC1.txt",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Debug description for `\"Turn All On\" Button`_0_CA6E9743-743C-4DB7-8D60-A525A05DB85D.txt",
-        "timestamp" : 1797464137.072
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "13A5EB5D-660C-4732-A92A-EC5DEAF9D4DF.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "20-health-sheet-window_0_1301B567-4B8A-4114-8052-261F833F531D.png",
-        "timestamp" : 1797464129.033
-      },
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "65938E3F-822F-433E-A0B1-A25706A34094.mp4",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "Screen Recording 2026-12-16 at 11.34.54 PM.mp4",
-        "timestamp" : 1797464094.727
+        "suggestedHumanReadableName" : "Screen Recording 2026-12-17 at 12.25.36 AM.mp4",
+        "timestamp" : 1797467136.019
       }
     ],
     "testIdentifier" : "ProofTests/test00RingChain()",
@@ -299,46 +227,46 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "EA6AD356-1ED2-45A8-B01D-3A174558378D.png",
+        "exportedFileName" : "3A155F17-6E91-4D0E-A0DD-137CC2C9AEC2.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "06-nc-right_0_584D8E15-10C1-4692-8043-8B194C7969D1.png",
-        "timestamp" : 1797464379.838
+        "suggestedHumanReadableName" : "06-nc-right_0_1DD42C0F-6B86-4986-ACFF-4ACC4CF8A02C.png",
+        "timestamp" : 1797467360.261
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "1B71984A-C780-43B3-9401-18C59FB7CB1A.png",
+        "exportedFileName" : "92DA363F-E956-49F0-8CB0-7C8E4E617791.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "05-nc-left_0_ED13B522-57BB-4F29-B232-F4257489E9F6.png",
-        "timestamp" : 1797464363.881
+        "suggestedHumanReadableName" : "05-nc-left_0_F3EBE175-8722-481B-8ED0-5088F53B6C9C.png",
+        "timestamp" : 1797467344.425
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "0E2BABE4-E19B-4654-A733-3FFD538D5C2F.png",
+        "exportedFileName" : "5F99CA95-BA4A-4B8C-9BE5-12CD674DC214.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "02-banner_0_AB024192-BBA2-4C8C-91B7-51C22B792C20.png",
-        "timestamp" : 1797464356.517
+        "suggestedHumanReadableName" : "02-banner_0_B71DAED7-F4B8-4D96-A279-386C1C3EF9BF.png",
+        "timestamp" : 1797467337.869
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "0881646D-FF57-45B2-92E1-0B156BFABC52.png",
+        "exportedFileName" : "C3A7F67C-35DE-43DF-AE7B-80CFBD7B6025.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "01-home-granted_0_DB5C21CB-B373-4FE3-8DDB-5BD2B0CD71CD.png",
-        "timestamp" : 1797464315.39
+        "suggestedHumanReadableName" : "01-home-granted_0_CE924991-4E15-4501-929C-E867FE53E955.png",
+        "timestamp" : 1797467297.034
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "73638E6C-B34A-43B0-9C2A-DF0062BFF7B3.png",
+        "exportedFileName" : "4B3DFA53-19EA-486A-BCF7-13A9B29079EC.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "00-home-after-terminate_0_A029B432-9237-46CD-AE1B-CC934FE4EA9B.png",
-        "timestamp" : 1797464306.654
+        "suggestedHumanReadableName" : "00-home-after-terminate_0_64B63AEA-4F77-4D05-B741-6843365FF631.png",
+        "timestamp" : 1797467288.687
       }
     ],
     "testIdentifier" : "ProofTests/test0GrantAndCentre()",
@@ -350,28 +278,28 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "074A5221-335E-4659-93DD-2BF5CA16E688.png",
+        "exportedFileName" : "9DAE838A-0874-4054-9344-972D819442F7.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "11-home-with-widget_0_07A2F398-E37A-4514-9A8E-0C9D2E8D2D7B.png",
-        "timestamp" : 1797464433.358
+        "suggestedHumanReadableName" : "11-home-with-widget_0_4DE230AC-E199-46C3-9A3F-B28AF67C8844.png",
+        "timestamp" : 1797467411.908
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "775065FD-DC0E-491C-B3B0-71349FCD4C81.png",
+        "exportedFileName" : "1D21C4F2-19F6-412C-9BB3-417A98161939.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "10-widget-gallery_0_81F0C8E1-676C-498E-B442-F4004AB8521F.png",
-        "timestamp" : 1797464433.351
+        "suggestedHumanReadableName" : "10-widget-gallery_0_1D0F99C6-F438-48B9-8C15-7F24B0257DA4.png",
+        "timestamp" : 1797467411.905
       },
       {
         "configurationName" : "Test Scheme Action",
         "deviceId" : "4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "85D3F8EB-875C-4EC6-A978-23B7C771CBD6.png",
+        "exportedFileName" : "5AA0541D-4016-4D21-85B0-B1AD9DFAC716.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "09-jiggle-or-menu_0_316994FF-5DD2-4E34-9AB2-48BB8662B079.png",
-        "timestamp" : 1797464433.338
+        "suggestedHumanReadableName" : "09-jiggle-or-menu_0_B77D57F2-A0A9-45E1-BAD4-BFAD47315F2A.png",
+        "timestamp" : 1797467411.902
       }
     ],
     "testIdentifier" : "ProofTests/test1GalleryLock()",

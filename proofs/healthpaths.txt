@@ -30,8 +30,6 @@
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/chronod/icons/Ƭ::com.apple.Health.heic
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/chronod/icons/Ƭ::com.apple.Health.Sleep.heic
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/CloudKit/com.apple.healthd
-/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/MappedImageCache/com.apple.springboard-LegibilityCache_en_US_DefaultCache/Health@@en_US_2670046024249131561_12014554394295850968_B23CV7@@.cpbitmap
-/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/MappedImageCache/com.apple.springboard-ContentCache_en_US_DefaultCache/Health@@en_US_2670046024249131561_0_B23CV7@@.cpbitmap
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/com.apple.Health.HealthMedicationsWidgetExtension
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/com.apple.Health.Sleep.SleepWidgetExtension
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Caches/com.apple.Health.HealthCycleTrackingWidgetExtension
