@@ -76,12 +76,16 @@ enum RingSync {
                 }
             }
         }
-        store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
-            plog("syncAuth ok=" + (ok ? "1" : "0"))
-            guard ok else { return }
-            begin("auth")
+        if store.authorizationStatus(for: stepT) == .sharingAuthorized {
+            begin("db-auth")
+        } else {
+            store.requestAuthorization(toShare: [], read: [stepT, restT, hrvT, sleepT]) { ok, _ in
+                plog("syncAuth ok=" + (ok ? "1" : "0"))
+                guard ok else { return }
+                begin("auth")
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 8) { begin("timeout") }
         }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 8) { begin("timeout") }
     }
 
     static func collect(store: HKHealthStore, _ done: @escaping ([[String: Any]], [String: Any]) -> Void) {

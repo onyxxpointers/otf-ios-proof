@@ -77,6 +77,14 @@ jobs:
                 ;;
             esac
           done < shots/healthpaths.txt
+          HDB="$DEVDIR/Library/Health/healthdb.sqlite"
+          xcrun simctl shutdown booted || true
+          sqlite3 "$HDB" "INSERT OR IGNORE INTO logical_sources (bundle_id, owner_bundle_id) VALUES ('app.otf.proof', NULL);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 "$HDB" "INSERT INTO sources (uuid, name, source_options, local_device, product_type, deleted, mod_date, provenance, sync_anchor, logical_source_id, sync_identity) SELECT randomblob(16), 'OtfProofSeed', source_options, local_device, product_type, 0, mod_date, provenance, (SELECT COALESCE(MAX(sync_anchor),0)+1 FROM sources), (SELECT ROWID FROM logical_sources WHERE bundle_id='app.otf.proof'), sync_identity FROM sources ORDER BY ROWID LIMIT 1;" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 "$HDB" "INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), object_type, 2, request, mode, date_modified, modification_epoch, provenance, sync_identity FROM authorization WHERE source_id=(SELECT source_id FROM authorization GROUP BY source_id ORDER BY COUNT(*) DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 "$HDB" "select 'grants='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          xcrun simctl boot booted || true
+          xcrun simctl bootstatus booted -b || true
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - uses: actions/upload-artifact@v4
         with:
