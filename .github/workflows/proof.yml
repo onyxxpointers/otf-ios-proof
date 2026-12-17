@@ -78,6 +78,15 @@ jobs:
             esac
           done < shots/healthpaths.txt
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: health-schema
+          path: |
+            shots/healthschema.txt
+            shots/healthpaths.txt
+            shots/tccschema.txt
+            shots/tccrows.txt
+          if-no-files-found: ignore
       - name: test
         continue-on-error: true
         run: |
