@@ -69,6 +69,14 @@ jobs:
           sqlite3 "$SIMTCC" "select service,client,auth_value from access where service like '%Health%';" >> shots/tccrows.txt 2>&1 || true
           DEVDIR=$(dirname "$(dirname "$(dirname "$SIMTCC")")")
           find "$DEVDIR/Library" -iname "*health*" -maxdepth 4 > shots/healthpaths.txt 2>&1 || true
+          while IFS= read -r P; do
+            case "$P" in
+              *.sqlite)
+                echo "== $P" >> shots/healthschema.txt
+                sqlite3 "$P" "select name, sql from sqlite_master where type='table';" >> shots/healthschema.txt 2>&1 || true
+                ;;
+            esac
+          done < shots/healthpaths.txt
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - name: test
         continue-on-error: true
