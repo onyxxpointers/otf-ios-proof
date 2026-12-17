@@ -2,7 +2,6 @@
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.OxygenSaturationRecording.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.bloodPressureJournal.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.MenstrualCyclesWristTemperatureInput.companion.plist
-/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.settings-migration.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.AFibBurden.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.MenstrualCycles.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.ElectrocardiogramV2Recording.companion.plist
@@ -13,6 +12,7 @@
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.OxygenSaturationRecordingCompanionAnalysis.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.CardioFitness.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.HypertensionNotifications.companion.plist
+/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.menstrual-cycles.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-properties.MenstrualCyclesHeartRateInput.companion.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Preferences/com.apple.private.health.feature-availability.plist
 /Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/Health
