@@ -9,8 +9,11 @@ kTCCServiceLiverpool|com.apple.identityservicesd|2
 kTCCServiceLiverpool|com.apple.shortcuts|2
 kTCCServiceLiverpool|com.apple.Passbook|2
 kTCCServiceLiverpool|com.apple.passd|2
+kTCCServiceLiverpool|com.apple.identityservicesd|2
+kTCCServiceLiverpool|com.apple.willowd|2
+kTCCServiceLiverpool|com.apple.shortcuts|2
+kTCCServiceLiverpool|com.apple.fitcored|2
 kTCCServiceLiverpool|com.apple.suggestd|2
-kTCCServiceLiverpool|com.apple.homeeventsd|2
 kTCCServiceLiverpool|com.apple.email.maild|2
 kTCCServiceLiverpool|com.apple.gamed|2
 kTCCServiceLiverpool|com.apple.routined|2
@@ -23,3 +26,4 @@ kTCCServiceLiverpool|com.apple.findmy.findmylocated|2
 kTCCServiceLiverpool|com.apple.ScreenTimeAgent|2
 kTCCServiceLiverpool|com.apple.FamilyControlsAgent|2
 kTCCServiceLiverpool|com.apple.Maps|2
+kTCCServiceLiverpool|com.apple.FamilyControlsAgent|2
