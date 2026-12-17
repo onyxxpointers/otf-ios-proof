@@ -14,21 +14,21 @@ Executable=/Users/runner/work/otf-ios-proof/otf-ios-proof/build/Build/Products/D
 warning: Specifying ':' in the path is deprecated and will not work in a future release
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict></dict></plist>
 total 1328
--rwxr-xr-x   1 runner  staff   34896 Dec 17 11:28 __preview.dylib
-drwxr-xr-x   3 runner  staff      96 Dec 17 11:28 _CodeSignature
-drwxr-xr-x  10 runner  staff     320 Dec 17 11:28 .
-drwxr-xr-x@  6 runner  staff     192 Dec 17 11:28 ..
--rw-r--r--   1 runner  staff    1045 Dec 17 11:28 Info.plist
-drwxr-xr-x   4 runner  staff     128 Dec 17 11:28 Metadata.appintents
--rwxr-xr-x   1 runner  staff   57952 Dec 17 11:28 OtfProof
--rwxr-xr-x   1 runner  staff  570736 Dec 17 11:28 OtfProof.debug.dylib
--rw-r--r--   1 runner  staff       8 Dec 17 11:28 PkgInfo
-drwxr-xr-x   3 runner  staff      96 Dec 17 11:28 PlugIns
+-rwxr-xr-x   1 runner  staff   34896 Dec 17 12:12 __preview.dylib
+drwxr-xr-x   3 runner  staff      96 Dec 17 12:12 _CodeSignature
+drwxr-xr-x  10 runner  staff     320 Dec 17 12:12 .
+drwxr-xr-x@  6 runner  staff     192 Dec 17 12:12 ..
+-rw-r--r--   1 runner  staff    1045 Dec 17 12:12 Info.plist
+drwxr-xr-x   4 runner  staff     128 Dec 17 12:12 Metadata.appintents
+-rwxr-xr-x   1 runner  staff   57952 Dec 17 12:12 OtfProof
+-rwxr-xr-x   1 runner  staff  570736 Dec 17 12:12 OtfProof.debug.dylib
+-rw-r--r--   1 runner  staff       8 Dec 17 12:12 PkgInfo
+drwxr-xr-x   3 runner  staff      96 Dec 17 12:12 PlugIns
     AD_HOC_CODE_SIGNING_ALLOWED = YES
     CODE_SIGNING_ALLOWED = NO
     CODE_SIGN_ENTITLEMENTS = OtfProof/OtfProof.entitlements
     CODE_SIGN_IDENTITY = iPhone Developer
-installed=/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Containers/Bundle/Application/57DE85CA-655A-412B-AA70-E5B248759705/OtfProof.app
-Executable=/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Containers/Bundle/Application/57DE85CA-655A-412B-AA70-E5B248759705/OtfProof.app/OtfProof
+installed=/Users/runner/Library/Developer/CoreSimulator/Devices/8D480244-9FA9-4171-AC1D-AF5BB496C7F2/data/Containers/Bundle/Application/783408BF-0C6F-422E-BA3B-FE07001D4D59/OtfProof.app
+Executable=/Users/runner/Library/Developer/CoreSimulator/Devices/8D480244-9FA9-4171-AC1D-AF5BB496C7F2/data/Containers/Bundle/Application/783408BF-0C6F-422E-BA3B-FE07001D4D59/OtfProof.app/OtfProof
 warning: Specifying ':' in the path is deprecated and will not work in a future release
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict></dict></plist>
