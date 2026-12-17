@@ -37,6 +37,8 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
         case "moneyMoved":
             let line = dict["line"] as? String ?? "Money moved"
             scheduleMoneyNotification(line: line)
+        case "storePasscode":
+            if let p = dict["pw"] as? String, !p.isEmpty { OtfFace.savePasscode(p) }
         default: break
         }
     }
@@ -169,19 +171,13 @@ class AppDel: NSObject, UIApplicationDelegate {
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 12) { AppDel.grabCode() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-            if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {
+        if ProcessInfo.processInfo.environment["OTF_WITH_ISLAND"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 LiveTimer.start(name: "Training (football or gym)")
             }
-            for (i, delay) in [6.0, 16.0, 26.0, 36.0, 48.0, 60.0].enumerated() {
-                let c = UNMutableNotificationContent()
-                c.title = "Resting"
-                c.body = "Tap the buttons right here, no app needed."
-                c.categoryIdentifier = "REST"
-                c.sound = .default
-                center.add(UNNotificationRequest(identifier: "rest-demo-\(i)", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)))
-            }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { OtfFace.attemptUnlock() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { OtfFace.attemptUnlock() }
         return true
     }
 }

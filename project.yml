@@ -20,6 +20,7 @@ targets:
         NSSupportsLiveActivities: YES
         UILaunchScreen: {}
         NSHealthShareUsageDescription: "OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself."
+        NSFaceIDUsageDescription: "OTF uses Face ID so your dash opens with a glance and no typing."
         UIBackgroundModes:
           - fetch
           - processing
@@ -29,6 +30,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof
         CODE_SIGN_ENTITLEMENTS: OtfProof/OtfProof.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: OtfProofWidget
   OtfProofWidget:
