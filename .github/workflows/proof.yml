@@ -78,6 +78,9 @@ jobs:
             esac
           done < shots/healthpaths.txt
           HDB="$DEVDIR/Library/Health/healthdb.sqlite"
+          xcrun simctl launch booted com.apple.Health || true
+          sleep 10
+          xcrun simctl terminate booted com.apple.Health || true
           for i in $(seq 1 30); do
             N=$(sqlite3 "$HDB" "select (select count(*) from sources)||'/'||(select count(*) from sync_identities);" 2>/dev/null || echo 0/0)
             echo "warm=$N" >> shots/dbgrant.txt
