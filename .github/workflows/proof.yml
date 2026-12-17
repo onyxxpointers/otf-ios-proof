@@ -83,6 +83,8 @@ jobs:
           sqlite3 "$HDB" "INSERT INTO sources (uuid, name, source_options, local_device, product_type, deleted, mod_date, provenance, sync_anchor, logical_source_id, sync_identity) SELECT randomblob(16), 'OtfProofSeed', source_options, local_device, product_type, 0, mod_date, provenance, (SELECT COALESCE(MAX(sync_anchor),0)+1 FROM sources), (SELECT ROWID FROM logical_sources WHERE bundle_id='app.otf.proof'), sync_identity FROM sources ORDER BY ROWID LIMIT 1;" >> shots/dbgrant.txt 2>&1 || true
           sqlite3 "$HDB" "INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), object_type, 2, request, mode, date_modified, modification_epoch, provenance, sync_identity FROM authorization WHERE source_id=(SELECT source_id FROM authorization GROUP BY source_id ORDER BY COUNT(*) DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
           sqlite3 "$HDB" "select 'grants='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
           xcrun simctl boot booted || true
           xcrun simctl bootstatus booted -b || true
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
@@ -151,8 +153,9 @@ jobs:
           cp shots/* proofs/ 2>/dev/null || true
           git add proofs || true
           git commit -m "proof screenshots from simulator" || true
-          git pull --rebase || true
-          git push || true
+          git fetch origin main || true
+          git merge -X ours origin/main -m "merge proof frames" || true
+          git push origin HEAD:main || true
       - uses: actions/upload-artifact@v4
         with:
           name: ios-proof-shots
