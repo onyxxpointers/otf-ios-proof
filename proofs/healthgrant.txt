@@ -5,4 +5,4 @@ Underlying error (domain=NSPOSIXErrorDomain, code=1):
 	Failed to set access
 	Operation not permitted
 health-grant-exit=1
-simtcc=/Users/runner/Library/Developer/CoreSimulator/Devices/8D480244-9FA9-4171-AC1D-AF5BB496C7F2/data/Library/TCC/TCC.db
+simtcc=/Users/runner/Library/Developer/CoreSimulator/Devices/4E659F3F-EEF9-4988-9BD5-ED9A1E34CEF5/data/Library/TCC/TCC.db
