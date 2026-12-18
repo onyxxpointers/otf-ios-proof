@@ -24,6 +24,15 @@ enum OtfFace {
         return String(data: d, encoding: .utf8)
     }
 
+    static func markInstall() {
+        guard let code = RingSync.group?.string(forKey: "otfCode"), !code.isEmpty, let u = URL(string: RingSync.syncURL + "/installmark") else { return }
+        var req = URLRequest(url: u)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "build": (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"])
+        URLSession.shared.dataTask(with: req).resume()
+    }
+
     static func attemptUnlock() {
         guard !tried, let p = readPasscode() else { return }
         let ctx = LAContext()

@@ -38,7 +38,7 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
             let line = dict["line"] as? String ?? "Money moved"
             scheduleMoneyNotification(line: line)
         case "storePasscode":
-            if let p = dict["pw"] as? String, !p.isEmpty { OtfFace.savePasscode(p) }
+            if let p = dict["pw"] as? String, !p.isEmpty { OtfFace.savePasscode(p); OtfFace.markInstall() }
         default: break
         }
     }
