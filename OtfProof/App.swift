@@ -39,6 +39,9 @@ class Bridge: NSObject, WKScriptMessageHandler, UNUserNotificationCenterDelegate
             scheduleMoneyNotification(line: line)
         case "storePasscode":
             if let p = dict["pw"] as? String, !p.isEmpty { OtfFace.savePasscode(p); OtfFace.markInstall() }
+        case "faceNow":
+            OtfFace.tried = false
+            OtfFace.attemptUnlock()
         default: break
         }
     }
@@ -103,6 +106,7 @@ class AppDel: NSObject, UIApplicationDelegate {
         }
     }
     func applicationDidBecomeActive(_ a: UIApplication) {
+        OtfFace.attemptUnlock()
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { AppDel.grabCode() }
         let cmd = WidgetState.str("pendingCmd")
         if !cmd.isEmpty {
@@ -176,7 +180,7 @@ class AppDel: NSObject, UIApplicationDelegate {
                 LiveTimer.start(name: "Training (football or gym)")
             }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { OtfFace.attemptUnlock() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { OtfFace.attemptUnlock() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 14) { OtfFace.attemptUnlock() }
         return true
     }
