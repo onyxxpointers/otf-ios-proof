@@ -26,13 +26,13 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app 2>/dev/null || true
           xcodebuild -version || true
           xcodegen generate
-          RT=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | head -1)
-          if [ -z "$RT" ]; then RT=$(xcrun simctl list runtimes | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1); fi
-          DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" | head -1)
-          if [ -z "$DT" ]; then DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
-          if [ -z "$DT" ]; then DT=$(xcrun simctl list devicetypes | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
+          RT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | head -1)
+          if [ -z "$RT" ]; then RT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1); fi
+          DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" | head -1)
+          if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
+          if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
           echo "runtime=$RT type=$DT"
-          xcrun simctl list devices available | grep -q "iPhone 16 Pro" || xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "iPhone 16 Pro" || perl -e 'alarm 60; exec @ARGV' xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
       - name: build
         run: |
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
@@ -44,7 +44,7 @@ jobs:
       - name: preinstall
         run: |
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
-          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           sleep 10
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
@@ -64,7 +64,7 @@ jobs:
           echo "health-grant-exit=$?" >> shots/healthgrant.txt
           set -e
           perl -e 'alarm 30; exec @ARGV' xcrun simctl privacy booted grant live-activities app.otf.proof || true
-          SIMTCC="$HOME/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices | grep -m1 Booted | sed -E 's/.*\(([0-9A-Fa-f-]+)\) \(Booted\).*/\1/')/data/Library/TCC/TCC.db"
+          SIMTCC="$HOME/Library/Developer/CoreSimulator/Devices/$(perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -m1 Booted | sed -E 's/.*\(([0-9A-Fa-f-]+)\) \(Booted\).*/\1/')/data/Library/TCC/TCC.db"
           echo "simtcc=$SIMTCC" >> shots/healthgrant.txt
           sqlite3 -cmd ".timeout 2000" "$SIMTCC" ".schema access" > shots/tccschema.txt 2>&1 || true
           sqlite3 -cmd ".timeout 2000" "$SIMTCC" "select service,client,auth_value from access;" > shots/tccrows.txt 2>&1 || true
@@ -93,7 +93,7 @@ jobs:
           sqlite3 -cmd ".timeout 2000" "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
           sqlite3 -cmd ".timeout 2000" "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
           perl -e 'alarm 60; exec @ARGV' xcrun simctl boot booted || true
-          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           sleep 15
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - uses: actions/upload-artifact@v4
@@ -111,7 +111,7 @@ jobs:
           mkdir -p shots host-shots
           export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
           export SHOTS_DIR=$GITHUB_WORKSPACE/shots
-          ( for i in $(seq 1 90); do xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
+          ( for i in $(seq 1 90); do perl -e 'alarm 15; exec @ARGV' xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           set +e
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
@@ -125,7 +125,7 @@ jobs:
         run: |
           mkdir -p shots
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
-          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           sleep 10
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
           echo "app: $APP"
