@@ -40,7 +40,8 @@ jobs:
       - name: preinstall
         run: |
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
-          xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          sleep 10
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
           for B in /opt/homebrew/bin/cliclick /usr/local/bin/cliclick /usr/bin/osascript; do
@@ -97,7 +98,8 @@ jobs:
           sqlite3 "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
           sqlite3 "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
           xcrun simctl boot booted || true
-          xcrun simctl bootstatus booted -b || true
+          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          sleep 15
           xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
       - uses: actions/upload-artifact@v4
         with:
@@ -128,7 +130,8 @@ jobs:
         run: |
           mkdir -p shots
           xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
-          xcrun simctl bootstatus "iPhone 16 Pro" -b || true
+          for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
+          sleep 10
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
           echo "app: $APP"
           xcrun simctl install booted "$APP" || true
