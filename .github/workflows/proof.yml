@@ -32,19 +32,19 @@ jobs:
           if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
           if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
           echo "runtime=$RT type=$DT"
-          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "iPhone 16 Pro" || perl -e 'alarm 60; exec @ARGV' xcrun simctl create "iPhone 16 Pro" "$DT" "$RT" || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "OTFProofSim" || perl -e 'alarm 60; exec @ARGV' xcrun simctl create "OTFProofSim" "$DT" "$RT" || true
       - name: build
         run: |
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
           mkdir -p shots
           cat OtfProof/OtfProof.entitlements > shots/ents.txt 2>&1 || true
           codesign -d --entitlements :- build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
           ls -la build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
       - name: preinstall
         run: |
           mkdir -p shots
-          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "iPhone 16 Pro" > shots/bootlog.txt 2>&1 || true
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "OTFProofSim" > shots/bootlog.txt 2>&1 || true
           for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices > shots/devicelist.txt 2>&1 || true
           sleep 10
@@ -118,7 +118,7 @@ jobs:
           ( for i in $(seq 1 90); do perl -e 'alarm 15; exec @ARGV' xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           set +e
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
           TESTEXIT=$?
           echo "xcodebuild-test-exit=$TESTEXIT" > shots/testexit.txt
           set -e
@@ -128,7 +128,7 @@ jobs:
       - name: simshots
         run: |
           mkdir -p shots
-          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          xcrun simctl boot "OTFProofSim" 2>/dev/null || true
           for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           sleep 10
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
