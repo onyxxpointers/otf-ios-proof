@@ -64,39 +64,32 @@ jobs:
           xcrun simctl privacy booted grant live-activities app.otf.proof || true
           SIMTCC="$HOME/Library/Developer/CoreSimulator/Devices/$(xcrun simctl list devices | grep -m1 Booted | sed -E 's/.*\(([0-9A-Fa-f-]+)\) \(Booted\).*/\1/')/data/Library/TCC/TCC.db"
           echo "simtcc=$SIMTCC" >> shots/healthgrant.txt
-          sqlite3 "$SIMTCC" ".schema access" > shots/tccschema.txt 2>&1 || true
-          sqlite3 "$SIMTCC" "select service,client,auth_value from access;" > shots/tccrows.txt 2>&1 || true
-          sqlite3 "$SIMTCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value) VALUES ('kTCCServiceHealth', 'app.otf.proof', 0, 2);" >> shots/tccschema.txt 2>&1 || true
-          sqlite3 "$SIMTCC" "select service,client,auth_value from access where service like '%Health%';" >> shots/tccrows.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" ".schema access" > shots/tccschema.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "select service,client,auth_value from access;" > shots/tccrows.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value) VALUES ('kTCCServiceHealth', 'app.otf.proof', 0, 2);" >> shots/tccschema.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "select service,client,auth_value from access where service like '%Health%';" >> shots/tccrows.txt 2>&1 || true
           DEVDIR=$(dirname "$(dirname "$(dirname "$SIMTCC")")")
           find "$DEVDIR/Library" -iname "*health*" -maxdepth 4 > shots/healthpaths.txt 2>&1 || true
           while IFS= read -r P; do
             case "$P" in
               *.sqlite)
                 echo "== $P" >> shots/healthschema.txt
-                sqlite3 "$P" "select name, sql from sqlite_master where type='table';" >> shots/healthschema.txt 2>&1 || true
+                sqlite3 -cmd ".timeout 2000" "$P" "select name, sql from sqlite_master where type='table';" >> shots/healthschema.txt 2>&1 || true
                 ;;
             esac
           done < shots/healthpaths.txt
           HDB="$DEVDIR/Library/Health/healthdb.sqlite"
-          xcrun simctl launch booted com.apple.Health || true
-          sleep 10
-          xcrun simctl terminate booted com.apple.Health || true
-          for i in $(seq 1 30); do
-            N=$(sqlite3 "$HDB" "select (select count(*) from sources)||'/'||(select count(*) from sync_identities);" 2>/dev/null || echo 0/0)
-            echo "warm=$N" >> shots/dbgrant.txt
-            case "$N" in 0/*|*/0) sleep 3 ;; *) break ;; esac
-          done
           xcrun simctl shutdown booted || true
-          sqlite3 "$HDB" "INSERT OR IGNORE INTO logical_sources (bundle_id, owner_bundle_id) VALUES ('app.otf.proof', NULL);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "INSERT OR IGNORE INTO sync_identities (hardware_identifier, database_identifier, instance_discriminator, is_child) VALUES (randomblob(16), randomblob(16), 'otf-proof-local', 0);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "INSERT INTO sources (uuid, name, source_options, local_device, product_type, deleted, mod_date, provenance, sync_anchor, logical_source_id, sync_identity) VALUES (randomblob(16), 'OtfProofSeed', 0, 1, '', 0, strftime('%s','now')-978307200, 1, (SELECT COALESCE(MAX(sync_anchor),0)+1 FROM sources), (SELECT ROWID FROM logical_sources WHERE bundle_id='app.otf.proof'), (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1));" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "select 'source='||COALESCE((SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "select 'syncid='||COALESCE((SELECT sync_identity FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), object_type, 2, request, mode, date_modified, modification_epoch, provenance, sync_identity FROM authorization WHERE source_id=(SELECT source_id FROM authorization GROUP BY source_id ORDER BY COUNT(*) DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "select 'grants='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
-          sqlite3 "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sleep 3
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO logical_sources (bundle_id, owner_bundle_id) VALUES ('app.otf.proof', NULL);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO sync_identities (hardware_identifier, database_identifier, instance_discriminator, is_child) VALUES (randomblob(16), randomblob(16), 'otf-proof-local', 0);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT INTO sources (uuid, name, source_options, local_device, product_type, deleted, mod_date, provenance, sync_anchor, logical_source_id, sync_identity) VALUES (randomblob(16), 'OtfProofSeed', 0, 1, '', 0, strftime('%s','now')-978307200, 1, (SELECT COALESCE(MAX(sync_anchor),0)+1 FROM sources), (SELECT ROWID FROM logical_sources WHERE bundle_id='app.otf.proof'), (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1));" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'source='||COALESCE((SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'syncid='||COALESCE((SELECT sync_identity FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), object_type, 2, request, mode, date_modified, modification_epoch, provenance, sync_identity FROM authorization WHERE source_id=(SELECT source_id FROM authorization GROUP BY source_id ORDER BY COUNT(*) DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'grants='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
           xcrun simctl boot booted || true
           for i in $(seq 1 45); do xcrun simctl list devices | grep -q "(Booted)" && break; sleep 2; done
           sleep 15
