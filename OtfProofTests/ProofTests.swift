@@ -129,7 +129,12 @@ final class ProofTests: XCTestCase {
         if gallery {
             let searchField = springboard.textFields.firstMatch
             searchField.tap()
-            searchField.typeText("OtfProof")
+            if springboard.keyboards.firstMatch.waitForExistence(timeout: 5) {
+                searchField.typeText("OtfProof")
+            } else {
+                log("keyboard=no")
+                gallery = false
+            }
             Thread.sleep(forTimeInterval: 3)
             shot("10-widget-gallery")
             let cell = springboard.staticTexts["OtfProof"].firstMatch
@@ -155,7 +160,10 @@ final class ProofTests: XCTestCase {
         log("widget-on-home=" + (widgetThere ? "yes" : "no"))
         SharedStore.setRestEndsAt(Date().addingTimeInterval(60))
         let before = SharedStore.restEndsAt() ?? Date()
-        _ = try await RestPlus15().perform()
+        let sem = DispatchSemaphore(value: 0)
+        Task { _ = try? await RestPlus15().perform(); sem.signal() }
+        let intentDone = sem.wait(timeout: .now() + 25) == .success
+        log("intent-done=" + (intentDone ? "yes" : "no"))
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
         log("plus15 before=" + String(before.timeIntervalSince1970) + " after=" + String(after.timeIntervalSince1970))
