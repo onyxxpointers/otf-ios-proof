@@ -146,6 +146,9 @@ jobs:
           ls -la .. || true
       - name: lockshot
         run: |
+          xcrun simctl terminate booted app.otf.proof || true
+          xcrun simctl launch --setenv OTF_WITH_ISLAND=1 booted app.otf.proof || true
+          sleep 10
           osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Lock" of menu "Device" of menu bar 1' || true
           sleep 4
           xcrun simctl io booted screenshot shots/lock-live-activity.png || true

@@ -103,19 +103,48 @@ final class ProofTests: XCTestCase {
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).press(forDuration: 1.8)
         Thread.sleep(forTimeInterval: 2)
         shot("09-jiggle-or-menu")
-        let addBtn = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add'")).firstMatch
-        if addBtn.waitForExistence(timeout: 4) { addBtn.tap() }
-        Thread.sleep(forTimeInterval: 2)
-        let searchField = springboard.textFields.firstMatch
-        if searchField.waitForExistence(timeout: 5) { searchField.tap(); searchField.typeText("OtfProof") }
-        Thread.sleep(forTimeInterval: 3)
-        shot("10-widget-gallery")
-        let addWidget = springboard.buttons["Add Widget"]
-        if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
+        var gallery = false
+        for label in ["Add", "Add Widgets", "Edit"] {
+            if springboard.buttons[label].waitForExistence(timeout: 2) {
+                springboard.buttons[label].tap()
+                Thread.sleep(forTimeInterval: 2)
+                if springboard.textFields.firstMatch.waitForExistence(timeout: 3) { gallery = true; break }
+            }
+        }
+        if !gallery {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.035)).tap()
+            Thread.sleep(forTimeInterval: 2)
+            gallery = springboard.textFields.firstMatch.waitForExistence(timeout: 4)
+        }
+        log("gallery=" + (gallery ? "yes" : "no"))
+        if gallery {
+            let searchField = springboard.textFields.firstMatch
+            searchField.tap()
+            searchField.typeText("OtfProof")
+            Thread.sleep(forTimeInterval: 3)
+            shot("10-widget-gallery")
+            let cell = springboard.staticTexts["OtfProof"].firstMatch
+            if cell.waitForExistence(timeout: 5) { cell.tap() }
+            Thread.sleep(forTimeInterval: 2)
+            let addWidget = springboard.buttons["Add Widget"]
+            if addWidget.waitForExistence(timeout: 5) { addWidget.tap() }
+            Thread.sleep(forTimeInterval: 2)
+            let done = springboard.buttons["Done"]
+            if done.waitForExistence(timeout: 4) { done.tap() }
+        }
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
         shot("11-home-with-widget")
+        var widgetThere = springboard.staticTexts["OtfProof"].waitForExistence(timeout: 4)
+        if !widgetThere {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
+            Thread.sleep(forTimeInterval: 2)
+            widgetThere = springboard.staticTexts["OtfProof"].waitForExistence(timeout: 4)
+            shot("12-home-page2")
+        }
+        log("widget-on-home=" + (widgetThere ? "yes" : "no"))
+        XCTAssertTrue(widgetThere, "OTF widget was not added to the home screen")
         SharedStore.setRestEndsAt(Date().addingTimeInterval(60))
         let before = SharedStore.restEndsAt() ?? Date()
         _ = try await RestPlus15().perform()
