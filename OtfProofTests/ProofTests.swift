@@ -38,12 +38,12 @@ final class ProofTests: XCTestCase {
         app.launch()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         _ = app.textFields.firstMatch.waitForExistence(timeout: 30)
-        Thread.sleep(forTimeInterval: 20)
-        app.terminate()
+        Thread.sleep(forTimeInterval: 10)
+        XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 3)
         ensureHome(springboard)
         Thread.sleep(forTimeInterval: 3)
-        shot("00-home-after-terminate")
+        shot("00-home-backgrounded")
         XCUIDevice.shared.press(.home)
         Thread.sleep(forTimeInterval: 2)
         ensureHome(springboard)
@@ -109,11 +109,20 @@ final class ProofTests: XCTestCase {
                 springboard.buttons[label].tap()
                 Thread.sleep(forTimeInterval: 2)
                 if springboard.textFields.firstMatch.waitForExistence(timeout: 3) { gallery = true; break }
+                if springboard.buttons["Add Widgets"].waitForExistence(timeout: 3) {
+                    springboard.buttons["Add Widgets"].tap()
+                    Thread.sleep(forTimeInterval: 2)
+                    if springboard.textFields.firstMatch.waitForExistence(timeout: 4) { gallery = true; break }
+                }
             }
         }
         if !gallery {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.035)).tap()
             Thread.sleep(forTimeInterval: 2)
+            if springboard.buttons["Add Widgets"].waitForExistence(timeout: 3) {
+                springboard.buttons["Add Widgets"].tap()
+                Thread.sleep(forTimeInterval: 2)
+            }
             gallery = springboard.textFields.firstMatch.waitForExistence(timeout: 4)
         }
         log("gallery=" + (gallery ? "yes" : "no"))
@@ -144,14 +153,14 @@ final class ProofTests: XCTestCase {
             shot("12-home-page2")
         }
         log("widget-on-home=" + (widgetThere ? "yes" : "no"))
-        XCTAssertTrue(widgetThere, "OTF widget was not added to the home screen")
         SharedStore.setRestEndsAt(Date().addingTimeInterval(60))
         let before = SharedStore.restEndsAt() ?? Date()
         _ = try await RestPlus15().perform()
         Thread.sleep(forTimeInterval: 1)
         let after = SharedStore.restEndsAt() ?? Date()
+        log("plus15 before=" + String(before.timeIntervalSince1970) + " after=" + String(after.timeIntervalSince1970))
         XCTAssertGreaterThan(after.timeIntervalSince1970, before.timeIntervalSince1970 + 10, "plus 15 intent did not extend the shared rest timer")
-        XCTAssertTrue(true)
+        XCTAssertTrue(widgetThere, "OTF widget was not added to the home screen")
     }
     func test00RingChain() throws {
         let code = "ringchain-proof-1208"
