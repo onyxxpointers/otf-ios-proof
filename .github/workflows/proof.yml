@@ -43,8 +43,10 @@ jobs:
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
       - name: preinstall
         run: |
-          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          mkdir -p shots
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "iPhone 16 Pro" > shots/bootlog.txt 2>&1 || true
           for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
+          perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices > shots/devicelist.txt 2>&1 || true
           sleep 10
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
@@ -104,6 +106,8 @@ jobs:
             shots/healthpaths.txt
             shots/tccschema.txt
             shots/tccrows.txt
+            shots/bootlog.txt
+            shots/devicelist.txt
           if-no-files-found: ignore
       - name: test
         continue-on-error: true
