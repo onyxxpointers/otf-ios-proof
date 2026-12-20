@@ -35,12 +35,12 @@ jobs:
           perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "OTFProofSim" || perl -e 'alarm 60; exec @ARGV' xcrun simctl create "OTFProofSim" "$DT" "$RT" || true
       - name: build
         run: |
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
           mkdir -p shots
           cat OtfProof/OtfProof.entitlements > shots/ents.txt 2>&1 || true
           codesign -d --entitlements :- build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
           ls -la build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
       - name: preinstall
         run: |
           mkdir -p shots
@@ -118,7 +118,7 @@ jobs:
           ( for i in $(seq 1 90); do perl -e 'alarm 15; exec @ARGV' xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
           SHOTPID=$!
           set +e
-          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
           TESTEXIT=$?
           echo "xcodebuild-test-exit=$TESTEXIT" > shots/testexit.txt
           set -e
