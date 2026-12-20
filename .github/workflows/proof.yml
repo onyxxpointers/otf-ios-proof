@@ -26,13 +26,15 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_16.4.app 2>/dev/null || true
           xcodebuild -version || true
           xcodegen generate
-          RT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | head -1)
-          if [ -z "$RT" ]; then RT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1); fi
+          RT=$(perl -e 'alarm 120; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | head -1)
+          if [ -z "$RT" ]; then RT=$(perl -e 'alarm 120; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1); fi
+          if [ -z "$RT" ]; then RT=com.apple.CoreSimulator.SimRuntime.iOS-18-5; fi
           DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" | head -1)
           if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
           if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
+          if [ -z "$DT" ]; then DT=com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro; fi
           echo "runtime=$RT type=$DT"
-          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "OTFProofSim" || perl -e 'alarm 60; exec @ARGV' xcrun simctl create "OTFProofSim" "$DT" "$RT" || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "OTFProofSim" || perl -e 'alarm 120; exec @ARGV' xcrun simctl create "OTFProofSim" "$DT" "$RT" || true
       - name: build
         run: |
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
