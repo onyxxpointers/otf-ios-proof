@@ -43,13 +43,13 @@ jobs:
           xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=iPhone 16 Pro" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
       - name: preinstall
         run: |
-          xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "iPhone 16 Pro" 2>/dev/null || true
           for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
           sleep 10
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
           TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
           for B in /opt/homebrew/bin/cliclick /usr/local/bin/cliclick /usr/bin/osascript; do
-            if [ -e "$B" ]; then sqlite3 "$TCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_timestamp, flags) VALUES ('Accessibility', '$B', 0, 2, 1, 0, 0);" || true; fi
+            if [ -e "$B" ]; then sqlite3 -cmd ".timeout 2000" "$TCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_timestamp, flags) VALUES ('Accessibility', '$B', 0, 2, 1, 0, 0);" || true; fi
           done
           APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
           echo "app: $APP"
