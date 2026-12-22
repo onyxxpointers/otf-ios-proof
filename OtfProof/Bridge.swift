@@ -20,6 +20,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     private var web: WKWebView?
     private var loaded = false
     private var observer: NSObjectProtocol?
+    private var timerWork: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -70,14 +71,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         grabCode()
         openPending()
         ExpiryNotifier.schedule()
+        ExpiryNotifier.openIfRequested()
         unlockIfLocked()
-        syncAll()
+        syncAll(urgent: true)
     }
 
     /// Retries queued commands and syncs Health; both work without the page.
-    private func syncAll() {
+    private func syncAll(urgent: Bool = false) {
         Task {
-            await Commands.flush()
+            await Commands.flush(urgent: urgent)
             _ = await RingSync.sync()
         }
     }
@@ -111,8 +113,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         SyncCode.migrate(from: OtfGroup.defaults)
         evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { [self] value in
             guard let code = value as? String, !code.isEmpty else { return }
-            SyncCode.store(code)
-            syncAll()
+            // A changed code may be what an earlier 401 was waiting for.
+            syncAll(urgent: SyncCode.store(code))
         }
     }
 
@@ -139,13 +141,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         switch cmd {
         case "timerStart":
             let title = dict["title"] as? String ?? "Training (football or gym)"
-            Task { await LiveTimer.start(name: title) }
+            inOrder { await LiveTimer.start(name: title) }
         case "timerStop":
-            Task { await LiveTimer.stop() }
+            inOrder { await LiveTimer.stop() }
         case "timerPause":
-            Task { await LiveTimer.change { $0.pause(at: Date()) } }
+            let at = Date()
+            inOrder { await LiveTimer.change { $0.pause(at: at) } }
         case "timerResume":
-            Task { await LiveTimer.change { $0.resume(at: Date()) } }
+            let at = Date()
+            inOrder { await LiveTimer.change { $0.resume(at: at) } }
         case "waterLog":
             WidgetState.set("waterMl", (dict["ml"] as? Double) ?? 0)
             WidgetCenter.shared.reloadAllTimelines()
@@ -179,6 +183,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
     }
 
+    /// A task switch sends stop then start back to back; they must not overlap.
+    private func inOrder(_ work: @escaping @Sendable () async -> Void) {
+        let previous = timerWork
+        timerWork = Task {
+            await previous?.value
+            await work()
+        }
+    }
+
     private func adjustRest(_ delta: Double) {
         Task { await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(delta))) }
     }
@@ -209,6 +222,12 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         // The system keeps the app running until this returns, so the send happens here.
+        if r.notification.request.content.categoryIdentifier == Renewal.category {
+            if r.actionIdentifier == Renewal.action || r.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                await ExpiryNotifier.renew()
+            }
+            return
+        }
         switch r.actionIdentifier {
         case "PLUS15": await LiveTimer.setRest((SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
         case "MINUS15": await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))

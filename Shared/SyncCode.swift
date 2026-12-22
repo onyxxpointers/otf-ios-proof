@@ -12,13 +12,15 @@ enum SyncCode {
          kSecAttrAccount as String: "owner"]
     }
 
-    static func store(_ code: String) {
-        guard !code.isEmpty, code != read() else { return }
+    /// Returns true when the code is new or different.
+    @discardableResult
+    static func store(_ code: String) -> Bool {
+        guard !code.isEmpty, code != read() else { return false }
         SecItemDelete(query as CFDictionary)
         var add = query
         add[kSecValueData as String] = Data(code.utf8)
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
     static func read() -> String? {

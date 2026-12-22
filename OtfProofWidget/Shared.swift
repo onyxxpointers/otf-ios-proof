@@ -45,7 +45,12 @@ enum LiveTimer {
         t.save(SharedStore.suite)
         WidgetCenter.shared.reloadAllTimelines()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        if Activity<TimerAttrs>.activities.isEmpty {
+        // An activity's name cannot change, so a task switch replaces it.
+        var showing = false
+        for a in Activity<TimerAttrs>.activities where a.activityState == .active || a.activityState == .stale {
+            if a.attributes.taskName == name { showing = true } else { await a.end(nil, dismissalPolicy: .immediate) }
+        }
+        if !showing {
             _ = try? Activity<TimerAttrs>.request(attributes: TimerAttrs(taskName: name), content: .init(state: contentState(t), staleDate: nil), pushType: nil)
         } else {
             await refresh()
@@ -95,13 +100,13 @@ enum Commands {
 
     static let sender = CommandSender(queue: queue, base: Backend.baseURL, code: { SyncCode.read() }, transport: { try await Backend.send($0) })
 
-    static func issue(_ kind: OtfCommand.Kind) async {
-        queue.append(OtfCommand(kind))
-        await flush()
+    static func issue(_ kind: OtfCommand.Kind, payload: OtfCommand.Payload = .init()) async {
+        queue.append(OtfCommand(kind, payload: payload))
+        await flush(urgent: true)
     }
 
-    static func flush() async {
-        await sender.flush()
+    static func flush(urgent: Bool = false) async {
+        await sender.flush(urgent: urgent)
         await MainActor.run { NotificationCenter.default.post(name: changed, object: nil) }
     }
 }
@@ -158,7 +163,7 @@ struct LogGlass: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         WidgetState.set("waterMl", WidgetState.num("waterMl") + 250)
         WidgetCenter.shared.reloadAllTimelines()
-        await Commands.issue(.logWater)
+        await Commands.issue(.logWater, payload: .init(ml: 250))
         return .result()
     }
 }
@@ -167,10 +172,11 @@ struct MarkDone: LiveActivityIntent {
     static var title: LocalizedStringResource = "Mark done"
     func perform() async throws -> some IntentResult {
         // Clear the line first so a second tap cannot complete a second task.
-        guard !WidgetState.str("topMit").isEmpty else { return .result() }
+        let title = WidgetState.str("topMit")
+        guard !title.isEmpty else { return .result() }
         WidgetState.set("topMit", "")
         WidgetCenter.shared.reloadAllTimelines()
-        await Commands.issue(.markDone)
+        await Commands.issue(.markDone, payload: .markDone(title: title))
         return .result()
     }
 }

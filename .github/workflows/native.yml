@@ -35,7 +35,7 @@ jobs:
             -derivedDataPath build -resultBundlePath Unit.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: executed test count
         if: always()
-        run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 28
+        run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 38
 
   ui:
     runs-on: macos-15
@@ -68,7 +68,7 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
           nohup python3 -I ci/stub.py > stub.log 2>&1 &
-          sleep 1 && curl -fsS http://127.0.0.1:8787/_log
+          curl -fsS --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/_log || { cat stub.log; exit 1; }
       - name: UI tests
         run: |
           export TEST_RUNNER_OTF_TEST_SYNC_CODE="test-$(uuidgen)"

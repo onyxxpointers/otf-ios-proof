@@ -2,15 +2,30 @@ import Foundation
 
 struct OtfCommand: Codable, Equatable {
     enum Kind: String { case timerPause, timerResume, timerStop, logWater, markDone }
+
+    /// What the web app's applyNativeCmds reads: `ml` for logWater, `title` (or `taskId`)
+    /// for markDone. Absent fields are left out, so an empty payload encodes as `{}`.
+    struct Payload: Codable, Equatable {
+        var ml: Int?
+        var title: String?
+
+        /// The worker drops commands whose payload exceeds 512 bytes. A shortened title
+        /// would match nothing, so an oversized one is omitted.
+        static func markDone(title: String) -> Payload {
+            Payload(title: title.isEmpty || title.utf8.count > 200 ? nil : title)
+        }
+    }
+
     let id: String
     let type: String
     let at: Int64
-    var payload: [String: String] = [:]
+    var payload = Payload()
 
-    init(_ kind: Kind, at date: Date = Date(), id: String = UUID().uuidString.lowercased()) {
+    init(_ kind: Kind, payload: Payload = Payload(), at date: Date = Date(), id: String = UUID().uuidString.lowercased()) {
         self.id = id
         self.type = kind.rawValue
         self.at = Int64(date.timeIntervalSince1970 * 1000)
+        self.payload = payload
     }
 }
 
@@ -67,8 +82,18 @@ final class CommandQueue {
     }
 }
 
+/// Delay before the next automatic retry.
+enum Backoff {
+    static func delay(failures: Int, status: Int) -> TimeInterval {
+        let base = min(5 * pow(2, Double(max(0, failures - 1))), 900)
+        return status == 429 ? max(base, 60) : base
+    }
+}
+
 /// Sends the queue to `POST /cmd`. Only ids the server lists as accepted are removed, so
-/// a 404, an offline phone or a malformed reply leaves everything queued for next time.
+/// 401, 404, 429, 5xx, no network or a malformed reply leave everything queued. After a
+/// failure it retries with growing delays while the process lives; a new tap or an app
+/// activation (`urgent`) tries at once, except while rate limited.
 actor CommandSender {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, Int)
 
@@ -76,18 +101,26 @@ actor CommandSender {
     private let code: @Sendable () -> String?
     private let base: String
     private let transport: Transport
+    private let now: @Sendable () -> Date
     private var inFlight: Task<Void, Never>?
+    private var retry: Task<Void, Never>?
+    private var failures = 0
+    private var retryAt = Date.distantPast
+    private var rateLimited = false
 
-    init(queue: CommandQueue, base: String, code: @escaping @Sendable () -> String?, transport: @escaping Transport) {
+    init(queue: CommandQueue, base: String, code: @escaping @Sendable () -> String?, transport: @escaping Transport, now: @escaping @Sendable () -> Date = { Date() }) {
         self.queue = queue
         self.base = base
         self.code = code
         self.transport = transport
+        self.now = now
     }
 
-    /// Returns after a pass that started after this call, so the caller's command was tried.
-    func flush() async {
+    /// Returns after a pass that started after this call, so the caller's command was tried
+    /// (unless a backoff window applies).
+    func flush(urgent: Bool = false) async {
         while let running = inFlight { await running.value }
+        if now() < retryAt && (!urgent || rateLimited) { return }
         let task = Task {
             await self.drain()
             self.inFlight = nil
@@ -100,16 +133,36 @@ actor CommandSender {
     private struct Reply: Decodable { let ok: Bool; let accepted: [String] }
 
     private func drain() async {
+        var tried: Set<String> = []
         while true {
-            let batch = Array(queue.all().prefix(50))
+            // Commands the server did not accept stay queued but must not block later ones.
+            let batch = Array(queue.all().filter { !tried.contains($0.id) }.prefix(50))
             guard !batch.isEmpty, let code = code(),
                   let body = try? JSONEncoder().encode(Batch(cmds: batch)),
-                  let req = Backend.request("/cmd", code: code, body: body, base: base),
-                  let (data, status) = try? await transport(req), status == 200,
-                  let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.ok else { return }
+                  let req = Backend.request("/cmd", code: code, body: body, base: base) else { return }
+            tried.formUnion(batch.map(\.id))
+            guard let (data, status) = try? await transport(req) else { return failed(status: 0) }
+            guard status == 200, let reply = try? JSONDecoder().decode(Reply.self, from: data), reply.ok else { return failed(status: status) }
             let accepted = Set(reply.accepted).intersection(batch.map(\.id))
-            guard !accepted.isEmpty else { return }
+            guard !accepted.isEmpty else { return failed(status: status) }
             queue.remove(ids: accepted)
+            failures = 0
+            retryAt = .distantPast
+            rateLimited = false
+            retry?.cancel()
+        }
+    }
+
+    private func failed(status: Int) {
+        failures += 1
+        let delay = Backoff.delay(failures: failures, status: status)
+        retryAt = now().addingTimeInterval(delay)
+        rateLimited = status == 429
+        retry?.cancel()
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay + 0.1))
+            guard !Task.isCancelled else { return }
+            await self?.flush()
         }
     }
 }

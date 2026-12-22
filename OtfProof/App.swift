@@ -39,7 +39,8 @@ final class AppDel: NSObject, UIApplicationDelegate {
         let pause = UNNotificationAction(identifier: "PAUSETIMER", title: "Pause", options: [])
         let glass = UNNotificationAction(identifier: "LOGWATER", title: "Log a glass", options: [])
         let done = UNNotificationAction(identifier: "DONETASK", title: "Mark done", options: [])
-        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: [])])
+        let renew = UNNotificationAction(identifier: Renewal.action, title: "Renew now", options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: []), UNNotificationCategory(identifier: Renewal.category, actions: [renew], intentIdentifiers: [])])
         #if targetEnvironment(simulator)
         center.requestAuthorization(options: [.provisional, .sound]) { _, _ in }
         #else
@@ -47,6 +48,7 @@ final class AppDel: NSObject, UIApplicationDelegate {
         #endif
         center.delegate = Bridge.shared
         RingSync.register()
+        ExpiryNotifier.schedule()
         #if targetEnvironment(simulator)
         SimulatorHooks.run()
         #endif

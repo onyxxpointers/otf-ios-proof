@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local stand-in for the dashboard page and the sync worker, used by UI tests only."""
 import json
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = []
@@ -58,5 +59,12 @@ class Handler(BaseHTTPRequestHandler):
         print(self.command, self.path.split("?")[0], args[1] if len(args) > 1 else "", flush=True)
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer resolves its own host name here, which can stall for a long time on CI Macs.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "localhost", self.server_address[1]
+
+
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()
+    Server(("127.0.0.1", 8787), Handler).serve_forever()

@@ -102,6 +102,55 @@ final class ProfileTests: XCTestCase {
     }
 }
 
+private final class FakeCenter: ReminderCenter {
+    var pending: [String: Date] = [:]
+    var delivered: Set<String> = []
+    func removePending(_ ids: [String]) { ids.forEach { pending[$0] = nil } }
+    func removeDelivered(_ ids: [String]) { delivered.subtract(ids) }
+    func add(_ reminder: ExpiryReminder, now: Date) { pending[reminder.id] = reminder.fireAt }
+}
+
+final class ExpirySchedulerTests: XCTestCase {
+    private let day = 86400.0
+    private let now = Date(timeIntervalSince1970: 1_000_000)
+    private let suite = "expiry-tests-" + UUID().uuidString
+    private let center = FakeCenter()
+    private var scheduler: ExpiryScheduler { ExpiryScheduler(center: center, store: UserDefaults(suiteName: suite)!) }
+
+    override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
+
+    func testSchedulesThreeAndOneDayBefore() {
+        scheduler.refresh(expiration: now + 7 * day, now: now)
+        XCTAssertEqual(center.pending, ["profile-expiry-3d": now + 4 * day, "profile-expiry-1d": now + 6 * day])
+    }
+
+    func testRenewalReplacesOldRemindersAndClearsShownWarnings() {
+        scheduler.refresh(expiration: now + 2 * day, now: now)
+        center.delivered = ["profile-expiry-3d"]
+        scheduler.refresh(expiration: now + 7 * day, now: now)
+        XCTAssertEqual(center.pending, ["profile-expiry-3d": now + 4 * day, "profile-expiry-1d": now + 6 * day])
+        XCTAssertTrue(center.delivered.isEmpty)
+    }
+
+    func testReopeningWithoutRenewalKeepsTheShownWarning() {
+        scheduler.refresh(expiration: now + 7 * day, now: now)
+        center.delivered = ["profile-expiry-3d"]
+        scheduler.refresh(expiration: now + 7 * day, now: now + 5 * day)
+        XCTAssertEqual(center.delivered, ["profile-expiry-3d"])
+        XCTAssertEqual(center.pending, ["profile-expiry-1d": now + 6 * day])
+    }
+
+    func testProfileGoneCancelsEverything() {
+        scheduler.refresh(expiration: now + 7 * day, now: now)
+        scheduler.refresh(expiration: nil, now: now)
+        XCTAssertTrue(center.pending.isEmpty)
+    }
+
+    func testRenewURLUsesSideStoreScheme() {
+        XCTAssertEqual(Renewal.url.scheme, "sidestore")
+    }
+}
+
 final class MachOTests: XCTestCase {
     func testReadsEntitlementsFromCodeSignature() throws {
         func le(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.littleEndian) { Array($0) } }
@@ -224,7 +273,12 @@ final class CommandQueueTests: XCTestCase {
         XCTAssertEqual(json["id"] as? String, "abc")
         XCTAssertEqual(json["type"] as? String, "timerPause")
         XCTAssertEqual(json["at"] as? Int, 12500)
-        XCTAssertEqual((json["payload"] as? [String: String])?.count, 0)
+        XCTAssertEqual((json["payload"] as? [String: Any])?.count, 0)
+        let water = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(OtfCommand(.logWater, payload: .init(ml: 250)))) as? [String: Any])
+        XCTAssertEqual((water["payload"] as? [String: Any])?["ml"] as? Int, 250)
+        XCTAssertEqual(OtfCommand.Payload.markDone(title: "Read").title, "Read")
+        XCTAssertNil(OtfCommand.Payload.markDone(title: "").title)
+        XCTAssertNil(OtfCommand.Payload.markDone(title: String(repeating: "x", count: 300)).title)
     }
 
     func testNotFoundKeepsTheQueue() async {
@@ -256,8 +310,65 @@ final class CommandQueueTests: XCTestCase {
         let s = sender(q, server)
         await s.flush()
         await server.set(status: 200)
-        await s.flush()
+        await s.flush(urgent: true)
         XCTAssertTrue(q.all().isEmpty)
+    }
+
+    func testEveryFailureStatusKeepsTheQueue() async {
+        for status in [401, 404, 429, 500, 503] {
+            let q = CommandQueue(directory: dir.appendingPathComponent("\(status)"))
+            q.append(OtfCommand(.logWater))
+            let server = Server()
+            await server.set(status: status)
+            await sender(q, server).flush()
+            XCTAssertEqual(q.all().count, 1, "status \(status)")
+        }
+        struct Offline: Error {}
+        let q = CommandQueue(directory: dir.appendingPathComponent("offline"))
+        q.append(OtfCommand(.logWater))
+        await CommandSender(queue: q, base: "http://stub", code: { "code-1234" }, transport: { _ in throw Offline() }).flush()
+        XCTAssertEqual(q.all().count, 1)
+    }
+
+    func testBackoffGrowsAndIsCapped() {
+        XCTAssertEqual((1...4).map { Backoff.delay(failures: $0, status: 500) }, [5, 10, 20, 40])
+        XCTAssertEqual(Backoff.delay(failures: 30, status: 0), 900)
+        XCTAssertEqual(Backoff.delay(failures: 1, status: 429), 60)
+    }
+
+    func testAutomaticRetryWaitsButATapDoesNot() async {
+        let q = CommandQueue(directory: dir)
+        q.append(OtfCommand(.logWater))
+        let server = Server()
+        let s = sender(q, server)
+        await s.flush()
+        await s.flush()
+        var count = await server.requests.count
+        XCTAssertEqual(count, 1, "inside the backoff window")
+        await s.flush(urgent: true)
+        count = await server.requests.count
+        XCTAssertEqual(count, 2)
+    }
+
+    func testRateLimitIsRespectedEvenForATap() async {
+        let q = CommandQueue(directory: dir)
+        q.append(OtfCommand(.logWater))
+        let server = Server()
+        await server.set(status: 429)
+        let s = sender(q, server)
+        await s.flush()
+        await s.flush(urgent: true)
+        let count = await server.requests.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testRejectedCommandsDoNotBlockLaterOnes() async {
+        let q = CommandQueue(directory: dir)
+        for n in 0..<51 { q.append(OtfCommand(.logWater, id: "id-\(n)")) }
+        let server = Server()
+        await server.set(status: 200, accept: { $0.filter { $0 != "id-0" } })
+        await sender(q, server).flush()
+        XCTAssertEqual(q.all().map(\.id), ["id-0"])
     }
 
     func testNoCodeSendsNothing() async {
