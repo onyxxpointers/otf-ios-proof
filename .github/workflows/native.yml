@@ -1,5 +1,8 @@
-# Probe: can this branch's push start a run that belongs to github-actions[bot]?
-# Ubuntu only.
+# GitHub emails whoever triggered a failed run. So the push-triggered run only asks, with
+# the workflow's own token, for a second run that belongs to github-actions[bot]; the Mac
+# work happens there. That run concludes successfully even when tests fail: read the
+# VERDICT in its summary or the "results" artifact, never the green tick.
+# Never start or re-run it with a personal token.
 name: native
 on:
   workflow_dispatch:
@@ -7,8 +10,11 @@ on:
     branches: ["claude/**"]
 permissions: {}
 concurrency:
+  # The event is part of the group, or the second run would cancel the one starting it.
   group: native-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
+env:
+  XCODE: /Applications/Xcode_16.4.app
 jobs:
   dispatch:
     if: github.event_name == 'push'
@@ -22,10 +28,111 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/dispatches" -f ref="$GITHUB_REF_NAME"
-  probe:
+
+  # One Mac job: every extra one is another chance of GitHub finding no runner for it.
+  mac:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     continue-on-error: true
-    timeout-minutes: 5
+    timeout-minutes: 75
+    permissions:
+      contents: read
     steps:
-      - run: echo "actor=$GITHUB_ACTOR triggering_actor=$GITHUB_TRIGGERING_ACTOR"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            ci
+            OtfProof
+            OtfProofWidget
+            OtfProofTests
+            OtfProofUnitTests
+            OtfSpike
+            OtfSpikeWidget
+            OtfSpikeTests
+            Shared
+      - run: |
+          sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
+          mkdir -p results ipa
+
+      # The IPAs come first: the UI tests below add simulator-only keys to Info.plist.
+      - name: main IPA
+        id: ipa_main
+        if: ${{ !cancelled() }}
+        run: ci/package_ipa.sh OtfProof ipa/OtfProof.ipa
+      - name: spike IPA
+        id: ipa_spike
+        if: ${{ !cancelled() }}
+        run: ci/package_ipa.sh OtfSpike ipa/OtfSpike.ipa
+
+      - name: boot simulator
+        if: ${{ !cancelled() }}
+        run: |
+          udid=$(ci/pick_sim.sh)
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: unit tests
+        id: unit
+        if: ${{ !cancelled() }}
+        run: ci/run_tests.sh unit OtfProofUnit 52
+
+      - name: UI tests
+        id: ui
+        if: ${{ !cancelled() }}
+        run: |
+          # Lets the test seed Health and reach the local stub. The IPAs are already built.
+          plist=OtfProof/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string The simulator test writes sample health data so the sync can be checked." "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$plist"
+          nohup python3 -I ci/stub.py > results/stub.log 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/_log
+          code="test-$(uuidgen)"
+          export TEST_RUNNER_OTF_TEST_SYNC_CODE="$code"
+          ci/run_tests.sh ui OtfProof 3
+
+      - name: renewal card UI tests
+        id: card
+        if: ${{ !cancelled() }}
+        run: |
+          # A clean simulator: nothing left over from the app above on the Lock Screen.
+          xcrun simctl shutdown "$UDID"
+          xcrun simctl erase "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          ci/run_tests.sh card OtfSpike 2
+
+      - name: verdict
+        id: verdict
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOMES: >-
+            ipa-main=${{ steps.ipa_main.outcome }} ipa-spike=${{ steps.ipa_spike.outcome }}
+            unit=${{ steps.unit.outcome }} ui=${{ steps.ui.outcome }} card=${{ steps.card.outcome }}
+        run: python3 -I ci/report.py results ipa
+
+      - name: collect evidence
+        if: ${{ !cancelled() }}
+        run: |
+          for r in *.xcresult; do
+            xcrun xcresulttool export attachments --path "$r" --output-path "results/${r%.xcresult}" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: results
+          path: results/
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.verdict.outputs.verdict == 'PASS' }}
+        with:
+          name: OTF-IPAs-all-tests-passed
+          path: ipa/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.verdict.outputs.verdict != 'PASS' }}
+        with:
+          name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
+          path: ipa/
+          if-no-files-found: warn

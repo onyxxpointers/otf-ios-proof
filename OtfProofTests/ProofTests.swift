@@ -155,7 +155,10 @@ final class ProofTests: XCTestCase {
         XCTAssertEqual(body["steps"] as? Int, 4321)
         XCTAssertEqual(body["hr"] as? Int, 51)
         let sleep = try XCTUnwrap(body["sleep"] as? Int)
-        XCTAssertEqual(Double(sleep), 59, accuracy: 1, "overlapping sleep must be counted once")
+        // The samples are clipped to today, so just after midnight there is less than an hour.
+        let sinceMidnight = Date().timeIntervalSince(Calendar.current.startOfDay(for: Date())) / 60
+        XCTAssertEqual(Double(sleep), min(59, sinceMidnight - 1), accuracy: sinceMidnight < 65 ? 4 : 1,
+                       "overlapping sleep must be counted once")
         XCTAssertEqual(ingest["code"] as? String, code)
         XCTAssertEqual(requests("/ingest-history").last?["code"] as? String, code)
     }

@@ -8,9 +8,9 @@ out=$PWD/$2
 xcodebuild archive -project OtfProof.xcodeproj -scheme "$scheme" -destination "generic/platform=iOS" \
   -archivePath "build/$scheme.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" \
   CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" -quiet
-rm -rf ipa && mkdir -p ipa/Payload
-cp -R "build/$scheme.xcarchive/Products/Applications/$scheme.app" ipa/Payload/
-app=ipa/Payload/$scheme.app
+rm -rf stage && mkdir -p stage/Payload "$(dirname "$out")"
+cp -R "build/$scheme.xcarchive/Products/Applications/$scheme.app" stage/Payload/
+app=stage/Payload/$scheme.app
 
 entitlements_for() {
   case $1 in
@@ -30,7 +30,7 @@ find "$app" -depth \( -name "*.framework" -o -name "*.dylib" \) -print0 | xargs 
 for appex in "$app"/PlugIns/*.appex; do sign "$appex"; done
 sign "$app"
 
-(cd ipa && zip -qry "$out" Payload)
+(cd stage && zip -qry "$out" Payload)
 
 # Check the finished archive, not the build folder, with both codesign and our own parser.
 rm -rf check && mkdir check && unzip -q "$out" -d check
