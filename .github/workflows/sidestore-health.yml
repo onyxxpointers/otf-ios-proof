@@ -40,7 +40,9 @@ jobs:
         working-directory: upstream/Dependencies/SideSign
         run: swift test --only-use-versions-from-resolved-file 2>&1 | tee "$RUNNER_TEMP/sidesign.log"
       - name: Confirm the HealthKit tests ran
-        run: grep -q 'Suite "HealthKit capability" passed' "$RUNNER_TEMP/sidesign.log"
+        run: |
+          grep -q 'Suite "HealthKit capability" passed' "$RUNNER_TEMP/sidesign.log"
+          echo "::notice title=SideSign tests::$(grep -E 'Test run with [0-9]+ test|Executed [0-9]+ test' "$RUNNER_TEMP/sidesign.log" | tail -n 2 | tr '\n' ' ')"
       - name: SideStore data structure tests (upstream)
         run: |
           set -euo pipefail
@@ -53,7 +55,8 @@ jobs:
             '  .testTarget(name: "SideStoreTests", dependencies: ["SideStore"])])' > ds/Package.swift
           # Upstream has no test target in the Xcode project, so the files have no import of their module.
           for f in ds/Tests/SideStoreTests/*.swift; do printf '@testable import SideStore\n' | cat - "$f" > "$f.new" && mv "$f.new" "$f"; done
-          cd ds && swift test
+          cd ds && swift test 2>&1 | tee "$RUNNER_TEMP/ds.log"
+          echo "::notice title=SideStore data structure tests::$(grep -E 'Test run with [0-9]+ test|Executed [0-9]+ test' "$RUNNER_TEMP/ds.log" | tail -n 2 | tr '\n' ' ')"
       - name: minimuxer EMProxy handshake test (upstream, loopback only)
         working-directory: upstream/Dependencies/minimuxer
         run: |
@@ -64,6 +67,11 @@ jobs:
           xcodebuild test -scheme Minimuxer -destination "id=$SIM" \
             -only-testing:MinimuxerTests/EMProxyTests/testEMProxyWireGuardServerHandshake_v040 2>&1 | tee "$RUNNER_TEMP/emp.log" | tail -n 60
           grep -q "testEMProxyWireGuardServerHandshake_v040.*passed" "$RUNNER_TEMP/emp.log"
+          echo "::notice title=EMProxy test::$(grep -m1 'testEMProxyWireGuardServerHandshake_v040.*passed' "$RUNNER_TEMP/emp.log")"
+      - name: Show test errors
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP"/{sidesign,ds,emp}.log 2>/dev/null | grep -E "error:|✘|failed" | head -n 9 | while IFS= read -r l; do echo "::error::$l"; done
 
   build:
     name: Build IPA
@@ -105,7 +113,7 @@ jobs:
           git diff --exit-code -- '*Package.resolved'
       - name: Show compiler errors
         if: failure()
-        run: grep -E "(error|fatal error):" "$RUNNER_TEMP/build.log" | sort -u | head -n 80 || true
+        run: grep -E "(error|fatal error):" "$RUNNER_TEMP/build.log" | sort -u | head -n 9 | while IFS= read -r l; do echo "::error::$l"; done
       - name: Check the IPA
         run: |
           set -euo pipefail
@@ -125,6 +133,7 @@ jobs:
             grep -qF -- "$s" ../strings.txt || { echo "missing from binary: $s"; exit 1; }
             echo "in binary: $s"
           done
+          echo "::notice title=IPA checks::id=$(plist $APP/Info.plist CFBundleIdentifier) version=$(plist $APP/Info.plist CFBundleShortVersionString) extensions=$(ls $APP/PlugIns | tr '\n' ' ') all patch strings found, $(du -h ../upstream/SideStore.ipa | cut -f1)"
       - name: Package
         run: |
           set -euo pipefail
@@ -140,6 +149,7 @@ jobs:
             xcodebuild -version
             (cd out && shasum -a 256 *.ipa)
           } | tee out/BUILD-INFO.txt
+          echo "::notice title=IPA sha256::$(cd out && shasum -a 256 *.ipa)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SideStore-otf
