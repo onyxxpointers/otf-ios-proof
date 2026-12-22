@@ -15,12 +15,14 @@ env:
   SIDESIGN_SHA: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
   MINIMUXER_SHA: f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
   APP_VERSION: 0.7.0-otf.2
-  XCODE: '27.2'
+  XCODE: '26.4'
 
 jobs:
   tests:
     name: Unit tests
-    runs-on: xcode-27
+    # Upstream builds on the xcode-27 runner; GitHub never assigned one here, so this uses
+    # macos-26 with Xcode 26.4, which upstream used until commit cd260851.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -75,7 +77,7 @@ jobs:
 
   build:
     name: Build IPA
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
