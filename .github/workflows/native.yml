@@ -1,289 +1,31 @@
-# Every job may fail without failing the run, so work in progress sends no failure email.
-# A green tick therefore means nothing: read the VERDICT in the report job (or the
-# "results" artifact).
+# Probe: can this branch's push start a run that belongs to github-actions[bot]?
+# Ubuntu only.
 name: native
 on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-permissions:
-  contents: read
+permissions: {}
 concurrency:
-  group: native-${{ github.ref }}
+  group: native-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
-env:
-  XCODE: /Applications/Xcode_16.4.app
 jobs:
-  unit:
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github
-            ci
-            OtfProof
-            OtfProofWidget
-            OtfProofTests
-            OtfProofUnitTests
-            OtfSpike
-            OtfSpikeWidget
-            OtfSpikeTests
-            Shared
-      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
-      - name: unit tests
-        run: |
-          udid=$(ci/pick_sim.sh)
-          xcodebuild test -project OtfProof.xcodeproj -scheme OtfProofUnit -destination "id=$udid" \
-            -derivedDataPath build -resultBundlePath Unit.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
-      - name: executed test count
-        if: always()
-        run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 52
-      - name: record result
-        if: always()
-        run: ci/record.py unit "${{ job.status }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: result-unit
-          path: results/
-          retention-days: 7
-
-  ui:
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github
-            ci
-            OtfProof
-            OtfProofWidget
-            OtfProofTests
-            OtfProofUnitTests
-            OtfSpike
-            OtfSpikeWidget
-            OtfSpikeTests
-            Shared
-      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
-      - name: simulator-only Info.plist keys
-        run: |
-          # Lets the test seed Health and reach the local stub. Never applied to the IPA jobs.
-          plist=OtfProof/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string The simulator test writes sample health data so the sync can be checked." "$plist"
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$plist"
-          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$plist"
-      - name: boot simulator and stub
-        run: |
-          udid=$(ci/pick_sim.sh)
-          echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          nohup python3 -I ci/stub.py > stub.log 2>&1 &
-          curl -fsS --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/_log || { cat stub.log; exit 1; }
-      - name: UI tests
-        run: |
-          export TEST_RUNNER_OTF_TEST_SYNC_CODE="test-$(uuidgen)"
-          xcodebuild test -project OtfProof.xcodeproj -scheme OtfProof -destination "id=$UDID" \
-            -derivedDataPath build -resultBundlePath UI.xcresult -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
-      - name: executed test count
-        if: always()
-        run: ci/test_count.py UI.xcresult "$GITHUB_STEP_SUMMARY" 3
-      - name: collect evidence
-        if: always()
-        run: |
-          mkdir -p evidence
-          cp stub.log evidence/ 2>/dev/null || true
-          xcrun xcresulttool export attachments --path UI.xcresult --output-path evidence || true
-          xcrun simctl spawn "$UDID" log show --last 15m --info --predicate 'subsystem == "app.otf.proof" OR (process == "OtfProof" AND eventMessage CONTAINS[c] "health")' > evidence/app.log 2>/dev/null || true
-          tail -n 60 evidence/app.log | cut -c1-300 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: ui-test-evidence
-          path: evidence/
-      - name: record result
-        if: always()
-        run: ci/record.py ui "${{ job.status }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: result-ui
-          path: results/
-          retention-days: 7
-
-  ui-renewal-card:
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github
-            ci
-            OtfProof
-            OtfProofWidget
-            OtfProofTests
-            OtfProofUnitTests
-            OtfSpike
-            OtfSpikeWidget
-            OtfSpikeTests
-            Shared
-      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
-      - name: renewal card UI tests
-        run: |
-          udid=$(ci/pick_sim.sh)
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcodebuild test -project OtfProof.xcodeproj -scheme OtfSpike -destination "id=$udid" \
-            -derivedDataPath build -resultBundlePath Spike.xcresult -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
-      - name: executed test count
-        if: always()
-        run: ci/test_count.py Spike.xcresult "$GITHUB_STEP_SUMMARY" 2
-      - name: collect evidence
-        if: always()
-        run: mkdir -p evidence && xcrun xcresulttool export attachments --path Spike.xcresult --output-path evidence || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: renewal-card-evidence
-          path: evidence/
-      - name: record result
-        if: always()
-        run: ci/record.py ui-renewal-card "${{ job.status }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: result-ui-renewal-card
-          path: results/
-          retention-days: 7
-
-  ipa-main:
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github
-            ci
-            OtfProof
-            OtfProofWidget
-            OtfProofTests
-            OtfProofUnitTests
-            OtfSpike
-            OtfSpikeWidget
-            OtfSpikeTests
-            Shared
-      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
-      - run: ci/package_ipa.sh OtfProof OtfProof.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          overwrite: true
-          name: UNJUDGED-OtfProof-ipa
-          retention-days: 1
-          path: OtfProof.ipa
-          if-no-files-found: error
-      - name: record result
-        if: always()
-        run: ci/record.py ipa-main "${{ job.status }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: result-ipa-main
-          path: results/
-          retention-days: 7
-
-  ipa-spike:
-    continue-on-error: true
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            .github
-            ci
-            OtfProof
-            OtfProofWidget
-            OtfProofTests
-            OtfProofUnitTests
-            OtfSpike
-            OtfSpikeWidget
-            OtfSpikeTests
-            Shared
-      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
-      - run: ci/package_ipa.sh OtfSpike OtfSpike.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          overwrite: true
-          name: UNJUDGED-OtfSpike-ipa
-          retention-days: 1
-          path: OtfSpike.ipa
-          if-no-files-found: error
-      - name: record result
-        if: always()
-        run: ci/record.py ipa-spike "${{ job.status }}"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          overwrite: true
-          name: result-ipa-spike
-          path: results/
-          retention-days: 7
-
-  report:
-    needs: [unit, ui, ui-renewal-card, ipa-main, ipa-spike]
-    if: ${{ !cancelled() }}
-    continue-on-error: true
+  dispatch:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: ci
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: result-*
-          merge-multiple: true
-          path: results
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: UNJUDGED-*
-          merge-multiple: true
-          path: ipa
-      - id: verdict
-        run: mkdir -p results ipa && python3 -I ci/report.py results ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          overwrite: true
-          name: results
-          path: results/
-      - uses: actions/upload-artifact@v4
-        if: steps.verdict.outputs.verdict == 'PASS'
-        with:
-          overwrite: true
-          name: OTF-IPAs-all-tests-passed
-          path: ipa/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: steps.verdict.outputs.verdict != 'PASS'
-        with:
-          overwrite: true
-          name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
-          path: ipa/
-          if-no-files-found: warn
+      - name: start the run as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - run: echo "actor=$GITHUB_ACTOR triggering_actor=$GITHUB_TRIGGERING_ACTOR"
