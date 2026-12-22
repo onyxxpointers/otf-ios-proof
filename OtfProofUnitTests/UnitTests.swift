@@ -220,7 +220,7 @@ final class RenewalScheduleTests: XCTestCase {
     }
 
     func testRenewURLUsesSideStoreScheme() {
-        XCTAssertEqual(Renewal.url.scheme, "sidestore")
+        XCTAssertEqual(Renewal.url.absoluteString, "sidestore://refresh-all")
     }
 }
 

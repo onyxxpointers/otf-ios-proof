@@ -1,10 +1,10 @@
 import Foundation
 
 enum Renewal {
-    /// Opens SideStore. Its URL handler (SideStore/DeepLinks/URLHandler.swift) has hosts for
-    /// install, source, pairing, certificate and appbackupresponse, but none that refreshes,
-    /// so this only brings SideStore to the front.
-    static let url = URL(string: "sidestore://")!
+    /// `refresh-all` is added by the patched SideStore built on branch claude/sidestore-health.
+    /// Stock SideStore ignores an unknown host (SideStore/DeepLinks/URLHandler.swift), so
+    /// there the link only brings SideStore to the front.
+    static let url = URL(string: "sidestore://refresh-all")!
     static let category = "EXPIRY"
     static let renewAction = "RENEW"
     static let snoozeAction = "SNOOZE_SIGNING"
