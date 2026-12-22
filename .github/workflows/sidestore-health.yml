@@ -14,7 +14,7 @@ env:
   SIDESTORE_SHA: 452e5f97796e8feae1725e7b15f4b1b0923c8a08
   SIDESIGN_SHA: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
   MINIMUXER_SHA: f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
-  APP_VERSION: 0.7.0-otf.1
+  APP_VERSION: 0.7.0-otf.2
   XCODE: '27.2'
 
 jobs:
@@ -84,6 +84,7 @@ jobs:
           test "$(git -C upstream/Dependencies/minimuxer rev-parse HEAD)" = "$MINIMUXER_SHA"
           git -C upstream apply --verbose "$PWD/patches/sidestore-pr1809-signin.patch"
           git -C upstream apply --verbose "$PWD/patches/sidestore-healthkit.patch"
+          git -C upstream apply --verbose "$PWD/patches/sidestore-refresh-link.patch"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
       - name: Cache Swift packages
         uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4.0.2
@@ -119,6 +120,7 @@ jobs:
           strings -a $APP/SideStore > ../strings.txt
           for s in "Apple did not grant HealthKit for" "Nothing was installed or refreshed" \
                    "com.apple.developer.healthkit.background-delivery" "which includes HealthKit" \
+                   "SideStoreRefreshAllRequested" "SideStorePerformRefreshAll" \
                    "Sanitized client info OS label" "Adopted existing Remote Pairing file"; do
             grep -qF -- "$s" ../strings.txt || { echo "missing from binary: $s"; exit 1; }
             echo "in binary: $s"

@@ -22,6 +22,8 @@ Swift packages are pinned by SideStore's committed `Package.resolved`.
 - `sidestore-healthkit.patch`: installing or refreshing stops with an explanation if
   Apple's profile does not grant HealthKit. SideStore no longer offers to "update"
   itself, which would replace this build with the unpatched one.
+- `sidestore-refresh-link.patch`: opening `sidestore://refresh-all` does what the
+  "Refresh All" button does. It takes no parameters.
 - `sidestore-pr1809-signin.patch`: the unmerged upstream pull request
   [#1809](https://github.com/SideStore/SideStore/pull/1809) by Johnzx07, at commit
   `81d13381164e20f5a98f51abb03e07cacd604b64`, as one diff. Without it sign-in fails

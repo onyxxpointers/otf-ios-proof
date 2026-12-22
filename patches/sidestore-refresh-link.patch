@@ -1,0 +1,104 @@
+diff --git a/AltStore/My Apps/MyAppsViewController.swift b/AltStore/My Apps/MyAppsViewController.swift
+index 542209ed..9bec347e 100644
+--- a/AltStore/My Apps/MyAppsViewController.swift	
++++ b/AltStore/My Apps/MyAppsViewController.swift	
+@@ -82,6 +82,7 @@ class MyAppsViewController: UICollectionViewController
+         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didFetchSource(_:)), name: AppManager.didFetchSourceNotification, object: nil)
+         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didReapplyReleaseTracks(_:)), name: StoreApp.didReapplyReleaseTracksNotification, object: nil)
+         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
++        NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.refreshAllFromDeepLink), name: TabBarController.refreshAllNotification, object: nil)
+         NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.appIDsViewControllerDidDismiss(_:)), name: AppIDsViewController.didDismissNotification, object: nil)
+     }
+     
+@@ -1057,6 +1058,21 @@ private extension MyAppsViewController
+         self.refresh(installedApp)
+     }
+     
++    @objc func refreshAllFromDeepLink()
++    {
++        Task { @MainActor in
++            // After a cold launch the device connection takes a moment. If it never comes up,
++            // carry on so that the normal refresh error is shown.
++            for _ in 0..<30 {
++                if case .success = await isMinimuxerReady() { break }
++                try? await Task.sleep(nanoseconds: 500_000_000)
++            }
++            guard !self.isRefreshingAllApps else { return }
++            self.loadViewIfNeeded()
++            self.refreshAllApps(UIBarButtonItem())
++        }
++    }
++    
+     @IBAction func refreshAllApps(_ sender: UIBarButtonItem)
+     {
+         Task { @MainActor in
+diff --git a/AltStore/TabBarController.swift b/AltStore/TabBarController.swift
+index e01c42a9..7f8563e7 100644
+--- a/AltStore/TabBarController.swift
++++ b/AltStore/TabBarController.swift
+@@ -92,6 +92,7 @@ final class TabBarController: UITabBarController
+         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
+         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.presentSources(_:)), name: AppDelegate.addSourceDeepLinkNotification, object: nil)
+         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.openErrorLog(_:)), name: ToastView.openErrorLogNotification, object: nil)
++        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.performRequestedRefreshAll), name: URLHandler.refreshAllRequestedNotification, object: nil)
+     }
+     
+     override func viewDidLoad() 
+@@ -150,6 +151,8 @@ final class TabBarController: UITabBarController
+             self.present(alert, animated: true)
+         }
+         
++        self.performRequestedRefreshAll()
++        
+         if let (identifier, sender) = self.initialSegue
+         {
+             self.initialSegue = nil
+@@ -157,6 +160,15 @@ final class TabBarController: UITabBarController
+         }
+     }
+     
++    @objc func performRequestedRefreshAll()
++    {
++        guard _viewDidAppear, URLHandler.shared.takeRefreshAllRequest() else { return }
++        self.select(.myApps)
++        NotificationCenter.default.post(name: TabBarController.refreshAllNotification, object: nil)
++    }
++    
++    static let refreshAllNotification = Notification.Name("SideStorePerformRefreshAll")
++    
+     override func performSegue(withIdentifier identifier: String, sender: Any?)
+     {
+         guard _viewDidAppear else {
+diff --git a/SideStore/DeepLinks/URLHandler.swift b/SideStore/DeepLinks/URLHandler.swift
+index a21e2450..a642afe3 100644
+--- a/SideStore/DeepLinks/URLHandler.swift
++++ b/SideStore/DeepLinks/URLHandler.swift
+@@ -13,6 +13,15 @@ class URLHandler {
+     
+     private init() {}
+     
++    // sidestore://refresh-all. Held until the main interface can act on it (cold launch).
++    static let refreshAllRequestedNotification = Notification.Name("SideStoreRefreshAllRequested")
++    private(set) var isRefreshAllRequested = false
++    
++    func takeRefreshAllRequest() -> Bool {
++        defer { isRefreshAllRequested = false }
++        return isRefreshAllRequested
++    }
++    
+     @discardableResult
+     func handle(_ url: URL) -> Bool {
+         debugLog("[URLHandler] handle(_:) called with URL: \(url.absoluteString)")
+@@ -55,6 +64,12 @@ class URLHandler {
+             }
+             return true
+             
++        case "refresh-all":
++            // Takes no parameters: it can only do what the "Refresh All" button does.
++            isRefreshAllRequested = true
++            NotificationCenter.default.post(name: URLHandler.refreshAllRequestedNotification, object: nil)
++            return true
++            
+         case "install":
+             let queryItems = components.queryItems?.reduce(into: [String: String]()) { $0[$1.name.lowercased()] = $1.value } ?? [:]
+             guard let downloadURLString = queryItems["url"], let downloadURL = URL(string: downloadURLString) else { return false }
