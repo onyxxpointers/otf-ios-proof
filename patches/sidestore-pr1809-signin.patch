@@ -1,0 +1,226 @@
+diff --git a/SideStore/Core/Anisette/AnisetteConfigManager.swift b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+index 161f608c..7a82703c 100644
+--- a/SideStore/Core/Anisette/AnisetteConfigManager.swift
++++ b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+@@ -110,6 +110,24 @@ public actor AnisetteConfigManager {
+         }
+     }
+     
++    /// Apple's GSA edge rejects X-Mme-Client-Info values whose OS label is `macOS;`
++    /// (HTTP 503 since 2026-11-20, upstream issue #1745). The verified working label
++    /// is `Mac OS X;`. Sanitized on read so built-in defaults, remote-synced configs
++    /// and manual overrides all work without user edits.
++    nonisolated static func sanitizeClientInfo(_ clientInfo: String) -> String {
++        // iOS 15-compatible split & join (firstRange(of:) needs iOS 16+, and the
++        // Foundation replacingOccurrences literals were missing from the linked
++        // Xcode 27 artifact in string-table forensics, 2026-12-05):
++        // every '<macOS;' OS label becomes '<Mac OS X;' (Apple GSA 503 workaround,
++        // upstream #1745).
++        let needle = "<macOS;"
++        let parts = clientInfo.components(separatedBy: needle)
++        guard parts.count > 1 else { return clientInfo }
++        let result = parts.joined(separator: "<Mac OS X;")
++        debugLog("[AnisetteConfigManager] Sanitized client info OS label 'macOS;' -> 'Mac OS X;' (Apple GSA 503 workaround, upstream #1745).")
++        return result
++    }
++
+     public func loadConfig() -> AnisetteConfig {
+         let ud = UserDefaults.standard
+         let udClientInfo   = ud.customAnisetteClientInfo
+@@ -130,7 +148,7 @@ public actor AnisetteConfigManager {
+             return config
+         }()
+ 
+-        let resolvedClientInfo   = (udClientInfo?.isEmpty == false ? udClientInfo : fileConfig?.clientInfo) ?? AppConstants.Anisette.defaultClientInfo
++        let resolvedClientInfo   = Self.sanitizeClientInfo((udClientInfo?.isEmpty == false ? udClientInfo : fileConfig?.clientInfo) ?? AppConstants.Anisette.defaultClientInfo)
+         let resolvedUserAgent    = (udUserAgent?.isEmpty == false ? udUserAgent : fileConfig?.userAgent) ?? AppConstants.Anisette.defaultUserAgent
+         let resolvedDeviceID     = (udDeviceID?.isEmpty == false ? udDeviceID : fileConfig?.customDeviceID)
+         let resolvedLocalUserID  = (udLocalUserID?.isEmpty == false ? udLocalUserID : fileConfig?.customLocalUserID)
+@@ -155,8 +173,13 @@ public actor AnisetteConfigManager {
+ 
+     public func makeRequestHeaders() -> AnisetteRequestHeaders {
+         let config = loadConfig()
++        let clientInfo = Self.sanitizeClientInfo(config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo)
++        // Unconditional runtime proof of the exact client info sent to Apple, so the
++        // GSA 503 / PTM-TK 401 cascade can be diagnosed from SideStore's log
++        // (upstream #1745, #1790).
++        debugLog("[AnisetteConfigManager] Anisette request clientInfo: \(clientInfo)")
+         return AnisetteRequestHeaders().with {
+-            $0.clientInfo = config.clientInfo.isEmpty ? AppConstants.Anisette.defaultClientInfo : config.clientInfo
++            $0.clientInfo = clientInfo
+             $0.userAgent  = config.userAgent.isEmpty ? AppConstants.Anisette.defaultUserAgent : config.userAgent
+             if let customLU = config.customLocalUserID, !customLU.isEmpty { $0.localUserID = customLU }
+             if let customDev = config.customDeviceID, !customDev.isEmpty { $0.deviceID = customDev }
+diff --git a/SideStore/Core/Anisette/AnisetteProvider.swift b/SideStore/Core/Anisette/AnisetteProvider.swift
+index bd628606..3ab942f3 100644
+--- a/SideStore/Core/Anisette/AnisetteProvider.swift
++++ b/SideStore/Core/Anisette/AnisetteProvider.swift
+@@ -13,15 +13,30 @@ enum AnisetteProvider {
+     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
+         if UserDefaults.standard.useOnDeviceAnisette {
+             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
+-            return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+-        } else {
+-            debugLog("[AnisetteProvider] Fetching anisette via remote server...")
+-            return try await fetchRemote(handler: handler)
++            do {
++                return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
++            } catch {
++                // On-device anisette provisioning is currently broken on Apple's side
++                // (-45063 / -22410 / "Apple PTM/TK endpoint returned HTTP 401";
++                // upstream issues #1745 and #1790). Fall back to the configured
++                // remote anisette servers instead of failing sign-in outright.
++                debugLog("[AnisetteProvider] ODA fetch failed (\(error.localizedDescription)); falling back to remote anisette servers...")
++            }
+         }
++        debugLog("[AnisetteProvider] Fetching anisette via remote server...")
++        return try await fetchRemote(handler: handler)
+     }
+ 
+     private static func fetchRemote(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
+-        let serverUrlStrings = await AnisetteServersManager.shared.getActiveServerURLs()
++        var serverUrlStrings = await AnisetteServersManager.shared.getActiveServerURLs()
++        if serverUrlStrings.isEmpty {
++            // No local server list yet (the daily sync is skipped while On-Device
++            // Anisette is on). Seed it once from the default source so the remote
++            // path has servers to try.
++            debugLog("[AnisetteProvider] No anisette servers configured locally; syncing from default source...")
++            _ = try? await AnisetteServersManager.shared.syncWithRemote()
++            serverUrlStrings = await AnisetteServersManager.shared.getActiveServerURLs()
++        }
+         let servers = serverUrlStrings.compactMap { URL(string: $0) }
+         guard !servers.isEmpty else {
+             throw AnisetteError.noServersConfigured
+@@ -31,42 +46,61 @@ enum AnisetteProvider {
+         let startIndex = servers.firstIndex(where: { $0.absoluteString == lastServer }) ?? 0
+ 
+         let provider = SideSign.AnisetteDataManager.shared
+-        let existingBlob = AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
+         let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
+         let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
+ 
+-        let (anisetteData, newAdiBlob) = try await provider.fetchAnisetteDataWithFailover(
+-            servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
+-            startIndex: startIndex,
+-            identifier: identifier,
+-            existingAdiBlob: existingBlob,
+-            headers: headers,
+-            onError: { error in
+-                if let anisetteError = error as? SideSign.AnisetteError,
+-                   case .outdatedV1Server(let serverURL, _) = anisetteError {
+-                    if UserDefaults.standard.defaultServerURL == serverURL.absoluteString {
+-                        return true
+-                    }
+-                    if let handler = handler {
+-                        let shouldContinue = try await handler.warnOutdatedAnisetteServer()
+-                        if shouldContinue {
+-                            UserDefaults.standard.defaultServerURL = serverURL.absoluteString
++        func attempt(existingAdiBlob: Data?) async throws -> (ALTAnisetteData, Data?) {
++            try await provider.fetchAnisetteDataWithFailover(
++                servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
++                startIndex: startIndex,
++                identifier: identifier,
++                existingAdiBlob: existingAdiBlob,
++                headers: headers,
++                onError: { error in
++                    if let anisetteError = error as? SideSign.AnisetteError,
++                       case .outdatedV1Server(let serverURL, _) = anisetteError {
++                        if UserDefaults.standard.defaultServerURL == serverURL.absoluteString {
++                            return true
++                        }
++                        if let handler = handler {
++                            let shouldContinue = try await handler.warnOutdatedAnisetteServer()
++                            if shouldContinue {
++                                UserDefaults.standard.defaultServerURL = serverURL.absoluteString
++                            }
++                            return shouldContinue
+                         }
+-                        return shouldContinue
+                     }
++                    return false
++                },
++                onSuccess: { successfulServer in
++                    UserDefaults.standard.menuAnisetteURL = successfulServer.absoluteString
++                    debugLog("[AnisetteProvider] Successfully fetched Anisette data from \(successfulServer.absoluteString)")
+                 }
+-                return false
+-            },
+-            onSuccess: { successfulServer in
+-                UserDefaults.standard.menuAnisetteURL = successfulServer.absoluteString
+-                debugLog("[AnisetteProvider] Successfully fetched Anisette data from \(successfulServer.absoluteString)")
+-            }
+-        )
+-
+-        if let freshBlob = newAdiBlob {
+-            AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
++            )
+         }
+ 
+-        return anisetteData
++        do {
++            let existingBlob = AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
++            let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: existingBlob)
++            if let freshBlob = newAdiBlob {
++                AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
++            }
++            return anisetteData
++        } catch {
++            // Community-verified remedy for Apple provisioning failures ("Apple PTM/TK
++            // endpoint returned HTTP 401", -22410, -45063, -29003; upstream #1745,
++            // #1790, #1793): a stale stored adi.pb makes Apple reject the provisioning
++            // exchange. Clear it (everything else is kept) and retry exactly once -
++            // the automatic equivalent of "Reset adi.pb". Bounded: at most one extra
++            // attempt, and only when a stored adi.pb existed and the fetch failed.
++            guard AnisetteConfigManager.shared.anisetteAdiBlob != nil else { throw error }
++            debugLog("[AnisetteProvider] Anisette fetch failed (\(error.localizedDescription)); clearing stored adi.pb and retrying once...")
++            AnisetteConfigManager.shared.anisetteAdiBlob = nil
++            let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: nil)
++            if let freshBlob = newAdiBlob {
++                AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
++            }
++            return anisetteData
++        }
+     }
+ }
+diff --git a/SideStore/Core/Pairing/PairingFileManager.swift b/SideStore/Core/Pairing/PairingFileManager.swift
+index 35fb5432..10f6c296 100644
+--- a/SideStore/Core/Pairing/PairingFileManager.swift
++++ b/SideStore/Core/Pairing/PairingFileManager.swift
+@@ -57,7 +57,10 @@ final class PairingFileManager: NSObject {
+         if let mode = persistedActiveProtocol, hasPairingFile(for: mode) {
+             return true
+         }
+-        return false
++        // Last resort: a pairing file exists on disk but no protocol was recorded
++        // (e.g. the file was placed directly by iLoader, or protocol state was
++        // lost across an update). Accept it so boot does not demand a re-import.
++        return hasPairingFile(for: .rppairing) || hasPairingFile(for: .lockdown)
+     }
+ 
+     nonisolated func metadata(for mode: PairingProtocol) -> PairingFileMetadata {
+@@ -91,8 +94,23 @@ final class PairingFileManager: NSObject {
+         if let targetPreferred, let contents = fetchPairingFile(for: targetPreferred) {
+             return contents
+         }
+-        if let persisted = persistedActiveProtocol {
+-            return fetchPairingFile(for: persisted)
++        if let persisted = persistedActiveProtocol, let contents = fetchPairingFile(for: persisted) {
++            return contents
++        }
++        // Last resort: a pairing file exists on disk but no protocol was recorded
++        // (e.g. the file was placed directly by iLoader, or protocol state was
++        // lost across an update). Adopt it and persist the choice, mirroring the
++        // 0.7 migration preference: Remote Pairing on iOS 17.4+, Lockdown below.
++        if #available(iOS 17.4, *), hasPairingFile(for: .rppairing),
++           let contents = fetchPairingFile(for: .rppairing) {
++            debugLog("[PairingFileManager] Adopted existing Remote Pairing file (no protocol recorded).")
++            persistedActiveProtocol = .rppairing
++            return contents
++        }
++        if hasPairingFile(for: .lockdown), let contents = fetchPairingFile(for: .lockdown) {
++            debugLog("[PairingFileManager] Adopted existing Lockdown pairing file (no protocol recorded).")
++            persistedActiveProtocol = .lockdown
++            return contents
+         }
+         return nil
+     }

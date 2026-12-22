@@ -1,0 +1,146 @@
+# Builds SideStore with the patches in ../../patches. See ../../README.md.
+name: SideStore with HealthKit
+on:
+  push:
+    branches: [claude/sidestore-health]
+    paths: ['.github/workflows/sidestore-health.yml', 'patches/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sidestore-health
+  cancel-in-progress: true
+env:
+  SIDESTORE_SHA: 452e5f97796e8feae1725e7b15f4b1b0923c8a08
+  SIDESIGN_SHA: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
+  MINIMUXER_SHA: f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
+  APP_VERSION: 0.7.0-otf.1
+  XCODE: '27.2'
+
+jobs:
+  tests:
+    name: Unit tests
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE }}
+      - name: Fetch pinned sources and apply patches
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/SideStore/SideStore upstream
+          git -C upstream checkout -q "$SIDESTORE_SHA"
+          git -C upstream submodule update --init --recursive -q
+          test "$(git -C upstream/Dependencies/SideSign rev-parse HEAD)" = "$SIDESIGN_SHA"
+          test "$(git -C upstream/Dependencies/minimuxer rev-parse HEAD)" = "$MINIMUXER_SHA"
+          git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
+      - name: SideSign tests (upstream and HealthKit)
+        working-directory: upstream/Dependencies/SideSign
+        run: swift test --only-use-versions-from-resolved-file 2>&1 | tee "$RUNNER_TEMP/sidesign.log"
+      - name: Confirm the HealthKit tests ran
+        run: grep -q 'Suite "HealthKit capability" passed' "$RUNNER_TEMP/sidesign.log"
+      - name: SideStore data structure tests (upstream)
+        run: |
+          set -euo pipefail
+          mkdir -p ds/Sources/SideStore ds/Tests/SideStoreTests
+          cp upstream/SideStore/Utils/datastructures/{LinkedHashMap,TreeMap}.swift ds/Sources/SideStore/
+          cp upstream/SideStore/Tests/UnitTests/datastructures/*.swift ds/Tests/SideStoreTests/
+          printf '%s\n' '// swift-tools-version: 5.9' 'import PackageDescription' \
+            'let package = Package(name: "SideStore", platforms: [.macOS(.v13)], targets: [' \
+            '  .target(name: "SideStore"),' \
+            '  .testTarget(name: "SideStoreTests", dependencies: ["SideStore"])])' > ds/Package.swift
+          # Upstream has no test target in the Xcode project, so the files have no import of their module.
+          for f in ds/Tests/SideStoreTests/*.swift; do printf '@testable import SideStore\n' | cat - "$f" > "$f.new" && mv "$f.new" "$f"; done
+          cd ds && swift test
+      - name: minimuxer EMProxy handshake test (upstream, loopback only)
+        working-directory: upstream/Dependencies/minimuxer
+        run: |
+          set -euo pipefail
+          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          # testEMProxyWireGuardDeviceHandshake needs a real WireGuard VPN on a real device, so only
+          # the self-contained server handshake test is run here.
+          xcodebuild test -scheme Minimuxer -destination "id=$SIM" \
+            -only-testing:MinimuxerTests/EMProxyTests/testEMProxyWireGuardServerHandshake_v040 2>&1 | tee "$RUNNER_TEMP/emp.log" | tail -n 60
+          grep -q "testEMProxyWireGuardServerHandshake_v040.*passed" "$RUNNER_TEMP/emp.log"
+
+  build:
+    name: Build IPA
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE }}
+      - name: Fetch pinned sources and apply patches
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/SideStore/SideStore upstream
+          git -C upstream checkout -q "$SIDESTORE_SHA"
+          git -C upstream submodule update --init --recursive -q
+          test "$(git -C upstream/Dependencies/SideSign rev-parse HEAD)" = "$SIDESIGN_SHA"
+          test "$(git -C upstream/Dependencies/minimuxer rev-parse HEAD)" = "$MINIMUXER_SHA"
+          git -C upstream apply --verbose "$PWD/patches/sidestore-pr1809-signin.patch"
+          git -C upstream apply --verbose "$PWD/patches/sidestore-healthkit.patch"
+          git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
+      - name: Cache Swift packages
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9 # v4.0.2
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ env.SIDESTORE_SHA }}
+      - name: Tools
+        run: brew install ldid xcbeautify
+      - name: Build
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies -onlyUsePackageVersionsFromResolvedFile \
+            -project AltStore.xcodeproj -scheme SideStore
+          NSUnbufferedIO=YES make -B build MARKETING_VERSION="$APP_VERSION" 2>&1 | tee "$RUNNER_TEMP/build.log" | xcbeautify --renderer github-actions
+          make fakesign
+          make ipa
+          git diff --exit-code -- '*Package.resolved'
+      - name: Show compiler errors
+        if: failure()
+        run: grep -E "(error|fatal error):" "$RUNNER_TEMP/build.log" | sort -u | head -n 80 || true
+      - name: Check the IPA
+        run: |
+          set -euo pipefail
+          mkdir check && cd check && unzip -q ../upstream/SideStore.ipa
+          APP=Payload/SideStore.app
+          plist() { /usr/libexec/PlistBuddy -c "Print $2" "$1"; }
+          test "$(plist $APP/Info.plist CFBundleIdentifier)" = com.SideStore.SideStore
+          test "$(plist $APP/Info.plist CFBundleShortVersionString)" = "$APP_VERSION"
+          test "$(plist $APP/PlugIns/AltWidgetExtension.appex/Info.plist CFBundleIdentifier)" = com.SideStore.SideStore.AltWidget
+          test -f $APP/SideBackup.ipa
+          test -f $APP/SideStore.conf
+          strings -a $APP/SideStore > ../strings.txt
+          for s in "Apple did not grant HealthKit for" "Nothing was installed or refreshed" \
+                   "com.apple.developer.healthkit.background-delivery" "which includes HealthKit" \
+                   "Sanitized client info OS label" "Adopted existing Remote Pairing file"; do
+            grep -qF -- "$s" ../strings.txt || { echo "missing from binary: $s"; exit 1; }
+            echo "in binary: $s"
+          done
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir out && cp upstream/SideStore.ipa "out/SideStore-$APP_VERSION.ipa"
+          {
+            echo "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0."
+            echo "Version:   $APP_VERSION"
+            echo "SideStore: https://github.com/SideStore/SideStore/commit/$SIDESTORE_SHA"
+            echo "SideSign:  https://github.com/SideStore/SideSign/commit/$SIDESIGN_SHA"
+            echo "minimuxer: https://github.com/SideStore/minimuxer/commit/$MINIMUXER_SHA"
+            echo "Source:    $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA"
+            echo "Run:       $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            xcodebuild -version
+            (cd out && shasum -a 256 *.ipa)
+          } | tee out/BUILD-INFO.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SideStore-otf
+          path: out/
+          if-no-files-found: error
+          retention-days: 90

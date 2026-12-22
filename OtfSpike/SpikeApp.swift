@@ -1,0 +1,80 @@
+import SwiftUI
+import HealthKit
+import ActivityKit
+import WidgetKit
+
+@main
+struct SpikeApp: App {
+    var body: some Scene { WindowGroup { SpikeView() } }
+}
+
+struct SpikeView: View {
+    @State private var steps = "not read yet"
+    @State private var activity = "not started"
+    @State private var taps = 0
+
+    private func describe(_ dict: [String: Any]?) -> [String] {
+        guard let dict else { return ["none found"] }
+        return dict.keys.sorted().map { "\($0) = \(dict[$0]!)" }
+    }
+
+    var body: some View {
+        let profile = ProvisionProfile.load()
+        List {
+            Section("Signed entitlements (this binary)") {
+                ForEach(describe(MachOEntitlements.ofRunningExecutable()), id: \.self) { Text($0).font(.caption.monospaced()) }
+            }
+            Section("Provisioning profile") {
+                Text("Expires: " + (profile?.expiration?.formatted(date: .abbreviated, time: .shortened) ?? "no profile"))
+                ForEach(describe(profile?.entitlements), id: \.self) { Text($0).font(.caption.monospaced()) }
+            }
+            Section("App group") {
+                Text("Resolved: \(Spike.group)")
+                Text("Container accessible: \(Spike.groupAccessible ? "yes" : "NO")")
+                Text("ALTAppGroups: \((Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String])?.joined(separator: ", ") ?? "absent")")
+                Text("Bundle id: \(Bundle.main.bundleIdentifier ?? "?")")
+            }
+            Section("HealthKit") {
+                Text("Steps today: \(steps)")
+                Button("Read steps") { Task { await readSteps() } }
+            }
+            Section("Widget and Live Activity") {
+                Text("Live Activity: \(activity)")
+                Text("Button taps seen by app: \(taps)")
+                Button("Start Live Activity") { start() }
+                Button("Refresh") { taps = Spike.defaults?.integer(forKey: "taps") ?? 0 }
+            }
+        }
+        .onAppear {
+            // The widget shows this value, proving both processes see the same group.
+            Spike.defaults?.set(Date().formatted(date: .omitted, time: .standard), forKey: "appWrote")
+            taps = Spike.defaults?.integer(forKey: "taps") ?? 0
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+    }
+
+    private func start() {
+        do {
+            _ = try Activity<SpikeAttrs>.request(attributes: SpikeAttrs(), content: .init(state: .init(taps: 0), staleDate: nil), pushType: nil)
+            activity = "started"
+        } catch {
+            activity = "failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func readSteps() async {
+        let store = HKHealthStore()
+        let type = HKQuantityType(.stepCount)
+        do {
+            try await store.requestAuthorization(toShare: [], read: [type])
+            let start = Calendar.current.startOfDay(for: Date())
+            let query = HKStatisticsQueryDescriptor(
+                predicate: .quantitySample(type: type, predicate: HKQuery.predicateForSamples(withStart: start, end: Date(), options: [])),
+                options: .cumulativeSum)
+            let total = try await query.result(for: store)?.sumQuantity()?.doubleValue(for: .count())
+            steps = total.map { String(Int($0)) } ?? "no data (or read denied)"
+        } catch {
+            steps = "error: \(error.localizedDescription)"
+        }
+    }
+}

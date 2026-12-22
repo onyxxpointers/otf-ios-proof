@@ -1,0 +1,124 @@
+Application, 0x10306fcf0, pid: 20951, label: 'OtfProof' <App element pid: 20951>
+  Window (Main), 0x1030679e0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 20951, elementOrHash.elementID: 4353851392.4>
+    Other, 0x103072910, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 20951, elementOrHash.elementID: 4353864576.5>
+      Other, 0x1030691d0, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4342180768.7>
+        Other, 0x103606980, {{-354.0, -742.4}, {1110.0, 2413.3}} <AX element pid: 20951, elementOrHash.elementID: 4355415312.10>
+        Other, 0x103659ce0, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4353849408.11>
+          Other, 0x103659600, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4353926944.13>
+            WebView, 0x103656590, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4370515968.15>
+              WebView, 0x103656240, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4362520576.17>
+                WebView, 0x1036592a0, {{16.0, 62.0}, {370.0, 804.4}} <AX element pid: 20951, elementOrHash.elementID: 4370976768.19>
+                  Other, 0x1036580a0, {{0.0, 0.0}, {370.0, 805.0}} <AX element pid: 20951, elementOrHash.elementID: 15697146896034888071.9999>
+                    Other, 0x10365c8f0, {{0.0, 0.0}, {370.0, 805.0}} <AX element pid: 20966, elementOrHash.elementID: 105553150889008.3>
+                      Other, 0x10365a730, {{16.0, 62.0}, {370.0, 805.0}} <AX element pid: 20966, elementOrHash.elementID: 105553118918208.4>
+                        Other, 0x103656c50, {{16.0, 62.0}, {370.0, 805.0}}, label: 'OTF | On The Field', Focused <AX element pid: 20966, elementOrHash.elementID: 105553118883904.5>
+                          Other, 0x103657640, {{35.0, 353.0}, {332.0, 222.0}}, label: 'form', Focused <AX element pid: 20966, elementOrHash.elementID: 105553118833856.6>
+                            Other, 0x10365c5a0, {{49.0, 367.0}, {304.0, 21.0}}, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118787136.7>
+                              StaticText, 0x10365aaa0, {{49.0, 368.0}, {26.0, 18.0}}, label: 'OTF', value: OTF, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118922016.12>
+                            Other, 0x10365bef0, {{49.0, 397.0}, {304.0, 35.0}}, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118787232.8>
+                              StaticText, 0x10365b190, {{49.0, 398.0}, {289.0, 34.0}}, label: 'One passcode, one cloud home, every device. Type it and your data arrives with it.', value: One passcode, one ..., Focused <AX element pid: 20966, elementOrHash.elementID: 105553118884672.13>
+                            SecureTextField, 0x10365b830, {{49.0, 442.0}, {304.0, 39.0}}, placeholderValue: 'Passcode', value: Passcode, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118787904.9>
+                            Button, 0x10365adf0, {{49.0, 487.0}, {304.0, 42.0}}, label: 'Open OTF', Focused <AX element pid: 20966, elementOrHash.elementID: 105553118920480.10>
+                            Other, 0x10365bb90, {{49.0, 536.0}, {304.0, 16.0}}, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118920512.11>
+                              StaticText, 0x10365c260, {{157.0, 537.0}, {27.0, 14.0}}, label: 'build', value: build , Focused <AX element pid: 20966, elementOrHash.elementID: 105553118886944.14>
+                              StaticText, 0x103659970, {{182.0, 537.0}, {63.0, 14.0}}, label: '2026-12-05.1', value: 2026-12-05.1, Focused <AX element pid: 20966, elementOrHash.elementID: 105553118887072.15>
+                Other, 0x103665d90, {{355.6, 119.1}, {27.6, 716.1}}, label: 'Vertical scroll bar, 1 page', value: 0% <AX element pid: 20951, elementOrHash.elementID: 4354012016.20>
+                  Other, 0x103666530, {{380.5, 210.2}, {2.8, 622.2}} <AX element pid: 20951, elementOrHash.elementID: 4354012480.23>
+                Other, 0x10366a320, {{16.0, 804.8}, {370.0, 27.6}}, label: 'Horizontal scroll bar, 1 page', value: 0% <AX element pid: 20951, elementOrHash.elementID: 4353958640.21>
+                  Other, 0x10366b780, {{18.8, 829.6}, {364.5, 2.8}} <AX element pid: 20951, elementOrHash.elementID: 4353934112.24>
+                Other, 0x10366f0f0, {{355.6, 119.1}, {27.6, 716.1}}, label: 'Vertical scroll bar, 1 page', value: 0% <AX element pid: 20951, elementOrHash.elementID: 4354012016.20>
+                  Other, 0x103665000, {{380.5, 210.2}, {2.8, 622.2}} <AX element pid: 20951, elementOrHash.elementID: 4354012480.23>
+                Other, 0x103665120, {{16.0, 804.8}, {370.0, 27.6}}, label: 'Horizontal scroll bar, 1 page', value: 0% <AX element pid: 20951, elementOrHash.elementID: 4353958640.21>
+                  Other, 0x10366b080, {{18.8, 829.6}, {364.5, 2.8}} <AX element pid: 20951, elementOrHash.elementID: 4353934112.24>
+    Other, 0x10366b1a0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 20951, elementOrHash.elementID: 4342492096.6>
+      Other, 0x103672a80, {{-402.0, -874.0}, {1206.0, 2622.0}} <AX element pid: 20951, elementOrHash.elementID: 4355414784.8>
+      Other, 0x103672ba0, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355346544.9>
+        Other, 0x103672ea0, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355426176.12>
+          Other, 0x103672fc0, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355408048.14>
+            Other, 0x1036692c0, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355401328.16>
+              Other, 0x1036693e0, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355398176.18>
+                Other, 0x103669500, {{0.0, 72.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 4355403904.22>
+                  Other, 0x10366bac0, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20951, elementOrHash.elementID: 6454920969032094185.9999>
+                    Other, 0x10366bbe0, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4373811520.5>
+                      Other, 0x10366bd00, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4373761392.6>
+                        NavigationBar, 0x10366be20, {{0.0, 16.0}, {402.0, 54.0}}, identifier: 'Health Access' <AX element pid: 20977, elementOrHash.elementID: 4376952976.7>
+                          StaticText, 0x10366bf40, {{144.0, 27.7}, {113.7, 20.7}}, label: 'Health Access' <AX element pid: 20977, elementOrHash.elementID: 4377121152.10>
+                        Other, 0x10366c060, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4373782352.8>
+                          Other, 0x10366c180, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4377118784.11>
+                            Other, 0x10366c2a0, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4376241792.13>
+                              Table, 0x103672320, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4387754496.14>
+                                Other, 0x103672440, {{38.0, 94.7}, {326.0, 232.7}} <AX element pid: 20977, elementOrHash.elementID: 4373638960.16>
+                                  Other, 0x103672560, {{38.0, 94.7}, {326.0, 82.0}} <AX element pid: 20977, elementOrHash.elementID: 4376943456.33>
+                                  Image, 0x103672680, {{38.0, 94.7}, {326.0, 82.0}}, identifier: 'healthauthorization_icon_large' <AX element pid: 20977, elementOrHash.elementID: 4376911968.34>
+                                  StaticText, 0x1036727a0, {{38.0, 216.7}, {326.0, 26.3}}, label: 'Health' <AX element pid: 20977, elementOrHash.elementID: 4373683872.28>
+                                  StaticText, 0x10366fa50, {{38.0, 244.0}, {326.0, 83.3}}, label: '“OtfProof” would like to access and update your Health data.
+' <AX element pid: 20977, elementOrHash.elementID: 4376928512.29>
+                                Cell, 0x10366fb70, {{22.0, 364.0}, {358.0, 52.0}}, identifier: 'UIA.Health.AuthSheet.AllCategoryButton' <AX element pid: 20977, elementOrHash.elementID: 105553151239152.17>
+                                  Other, 0x10366fc90, {{22.0, 415.0}, {358.0, 1.0}} <AX element pid: 20977, elementOrHash.elementID: 4376379648.36>
+                                  StaticText, 0x10366fdb0, {{38.0, 364.0}, {326.0, 52.0}}, label: 'Turn On All' <AX element pid: 20977, elementOrHash.elementID: 4373842096.35>
+                                Other, 0x1036701a0, {{0.0, 433.3}, {402.0, 38.0}} <AX element pid: 20977, elementOrHash.elementID: 105553151222128.18>
+                                  StaticText, 0x1036702c0, {{0.0, 433.3}, {402.0, 38.0}}, label: 'Allow “OtfProof” to read' <AX element pid: 20977, elementOrHash.elementID: 105553130032512.37>
+                                Cell, 0x1036703e0, {{22.0, 471.3}, {358.0, 53.0}}, identifier: 'UIA.Health.Read.HeartRateVariability.SwitchCell', label: 'Heart Rate Variability', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151238992.19>
+                                  Image, 0x103670500, {{36.8, 486.0}, {26.7, 23.7}}, identifier: 'heart.fill', label: 'love' <AX element pid: 20977, elementOrHash.elementID: 4376354560.38>
+                                  StaticText, 0x103670620, {{78.3, 471.3}, {217.7, 53.0}}, identifier: 'UIA.Health.RestingHeartRate.SwitchCell.TitleText', label: 'Heart Rate Variability' <AX element pid: 20977, elementOrHash.elementID: 4375746496.39>
+                                  Other, 0x103670740, {{77.0, 523.3}, {287.0, 1.0}} <AX element pid: 20977, elementOrHash.elementID: 4373850416.40>
+                                  Switch, 0x103670860, {{301.0, 484.3}, {63.0, 28.0}}, identifier: 'UIA.Health.RestingHeartRate.SwitchCell.Switch', label: 'Heart Rate Variability', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151255296.41>
+                                  StaticText, 0x103670980, {{369.0, 498.3}, {0.0, 0.0}}, identifier: 'UIA.Health.RestingHeartRate.SwitchCell.CountText' <AX element pid: 20977, elementOrHash.elementID: 4376342000.42>
+                                Cell, 0x103670aa0, {{22.0, 524.3}, {358.0, 53.0}}, identifier: 'UIA.Health.Read.RestingHeartRate.SwitchCell', label: 'Resting Heart Rate', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151239872.20>
+                                  Image, 0x103670bc0, {{36.8, 539.0}, {26.7, 23.7}}, identifier: 'heart.fill', label: 'love' <AX element pid: 20977, elementOrHash.elementID: 4376332560.43>
+                                  StaticText, 0x103670ce0, {{78.3, 524.3}, {217.7, 53.0}}, identifier: 'UIA.Health.HeartRateVariability.SwitchCell.TitleText', label: 'Resting Heart Rate' <AX element pid: 20977, elementOrHash.elementID: 4377025200.44>
+                                  Other, 0x103670e00, {{77.0, 576.3}, {287.0, 1.0}} <AX element pid: 20977, elementOrHash.elementID: 4373849680.45>
+                                  Switch, 0x103670f20, {{301.0, 537.3}, {63.0, 28.0}}, identifier: 'UIA.Health.HeartRateVariability.SwitchCell.Switch', label: 'Resting Heart Rate', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151255776.46>
+                                  StaticText, 0x103671040, {{369.0, 551.3}, {0.0, 0.0}}, identifier: 'UIA.Health.HeartRateVariability.SwitchCell.CountText' <AX element pid: 20977, elementOrHash.elementID: 4377028960.47>
+                                Cell, 0x103671160, {{22.0, 577.3}, {358.0, 53.0}}, identifier: 'UIA.Health.Read.Sleep.SwitchCell', label: 'Sleep', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151240032.21>
+                                  Image, 0x103671280, {{35.4, 592.7}, {32.3, 21.7}}, identifier: 'bed.double.fill', label: 'bedtime' <AX element pid: 20977, elementOrHash.elementID: 4377026048.48>
+                                  Other, 0x1036713a0, {{77.0, 629.3}, {287.0, 1.0}} <AX element pid: 20977, elementOrHash.elementID: 4373896160.50>
+                                  StaticText, 0x1036714c0, {{81.2, 577.3}, {214.8, 53.0}}, identifier: 'UIA.Health.Steps.SwitchCell.TitleText', label: 'Sleep' <AX element pid: 20977, elementOrHash.elementID: 4376363248.49>
+                                  Switch, 0x1036715e0, {{301.0, 590.3}, {63.0, 28.0}}, identifier: 'UIA.Health.Steps.SwitchCell.Switch', label: 'Sleep', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151254336.51>
+                                  StaticText, 0x103671700, {{369.0, 604.3}, {0.0, 0.0}}, identifier: 'UIA.Health.Steps.SwitchCell.CountText' <AX element pid: 20977, elementOrHash.elementID: 4376364096.52>
+                                Cell, 0x103671820, {{22.0, 630.3}, {358.0, 53.0}}, identifier: 'UIA.Health.Read.Steps.SwitchCell', label: 'Steps', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151240112.22>
+                                  Other, 0x103671940, {{22.0, 682.3}, {358.0, 1.0}} <AX element pid: 20977, elementOrHash.elementID: 4373893968.54>
+                                  Image, 0x103671a60, {{38.7, 642.3}, {21.7, 27.0}}, identifier: 'flame.fill', label: 'Flame' <AX element pid: 20977, elementOrHash.elementID: 4376369344.53>
+                                  StaticText, 0x103671b80, {{77.0, 630.3}, {219.0, 53.0}}, identifier: 'UIA.Health.Sleep.SwitchCell.TitleText', label: 'Steps' <AX element pid: 20977, elementOrHash.elementID: 4376346208.55>
+                                  Switch, 0x103671ca0, {{301.0, 643.3}, {63.0, 28.0}}, identifier: 'UIA.Health.Sleep.SwitchCell.Switch', label: 'Steps', value: 0 <AX element pid: 20977, elementOrHash.elementID: 105553151250016.56>
+                                  StaticText, 0x103671dc0, {{369.0, 657.3}, {0.0, 0.0}}, identifier: 'UIA.Health.Sleep.SwitchCell.CountText' <AX element pid: 20977, elementOrHash.elementID: 4376348016.57>
+                                Other, 0x103671ee0, {{0.0, 530.0}, {402.0, 62.0}} <AX element pid: 20977, elementOrHash.elementID: 105553151240352.23>
+                                  StaticText, 0x103672000, {{0.0, 530.0}, {402.0, 62.0}}, label: 'App Explanation: OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself.' <AX element pid: 20977, elementOrHash.elementID: 105553130032608.58>
+                                Other, 0x10366c780, {{369.0, 70.0}, {30.0, 522.0}}, label: 'Vertical scroll bar, 2 pages', value: 0% <AX element pid: 20977, elementOrHash.elementID: 4376358304.24>
+                                  Other, 0x10366c8a0, {{396.0, 73.0}, {3.0, 424.3}} <AX element pid: 20977, elementOrHash.elementID: 4376358768.59>
+                                Other, 0x10366c9c0, {{0.0, 559.0}, {402.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0% <AX element pid: 20977, elementOrHash.elementID: 4376355680.25>
+                                  Other, 0x10366cae0, {{3.0, 586.0}, {393.0, 3.0}} <AX element pid: 20977, elementOrHash.elementID: 4376357888.60>
+                                Other, 0x10366cc00, {{22.0, 433.3}, {358.0, 38.0}}, label: 'Allow “OtfProof” to read' <AX element pid: 20977, elementOrHash.elementID: 4377075456.26>
+                                Other, 0x10366cd20, {{22.0, 683.3}, {358.0, 62.0}}, label: 'App Explanation: OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself.' <AX element pid: 20977, elementOrHash.elementID: 4377098656.27>
+                                StaticText, 0x10366ce40, {{38.0, 216.7}, {326.0, 26.3}}, label: 'Health' <AX element pid: 20977, elementOrHash.elementID: 4373683872.28>
+                                StaticText, 0x10366d1e0, {{38.0, 244.0}, {326.0, 83.3}}, label: '“OtfProof” would like to access and update your Health data.
+' <AX element pid: 20977, elementOrHash.elementID: 4376928512.29>
+                              Other, 0x10366d300, {{0.0, 626.0}, {402.0, 176.0}} <AX element pid: 20977, elementOrHash.elementID: 4376945152.15>
+                                Other, 0x10366d420, {{0.0, 626.0}, {402.0, 176.0}} <AX element pid: 20977, elementOrHash.elementID: 4376946688.30>
+                                Other, 0x10366d540, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376946240.31>
+                                  Button, 0x10366d660, {{38.0, 650.0}, {326.0, 52.0}}, identifier: 'UIA.Health.Allow.Button', label: 'Allow', Disabled <AX element pid: 20977, elementOrHash.elementID: 4377009136.61>
+                                    StaticText, 0x10366d780, {{179.0, 665.7}, {43.7, 20.3}}, label: 'Allow' <AX element pid: 20977, elementOrHash.elementID: 4373838416.64>
+                                  Other, 0x10366d8a0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376947200.62>
+                                    Other, 0x10366d9c0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376417664.65>
+                                      Other, 0x10366dae0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376417120.70>
+                                        Other, 0x10366dc00, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376418528.74>
+                                          Other, 0x10366dd20, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376420960.79>
+                                            Other, 0x10366de40, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376418944.85>
+                                        Other, 0x10366df60, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376421440.75>
+                                          Other, 0x10366e080, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376421856.80>
+                                            Other, 0x10366e1a0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376419776.86>
+                                          Other, 0x10366e2c0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376422336.81>
+                                            Other, 0x10366e3e0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376423808.87>
+                                        Other, 0x10366e500, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376422816.76>
+                                          Other, 0x10366e620, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376424256.82>
+                                    Other, 0x10366e740, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376426208.66>
+                                      Other, 0x10366e860, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376403536.71>
+                                        Other, 0x10366e980, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376425664.77>
+                                          Other, 0x10366eaa0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376427072.83>
+                                            Other, 0x10366ebc0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376427552.88>
+                                        Other, 0x10366ece0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376428512.78>
+                                          Other, 0x1036732c0, {{38.0, 650.0}, {326.0, 114.0}} <AX element pid: 20977, elementOrHash.elementID: 4376428992.84>
+                                  Button, 0x1036733e0, {{38.0, 712.0}, {326.0, 52.0}}, identifier: 'UIA.Health.DoNotAllow.Button', label: 'Don’t Allow' <AX element pid: 20977, elementOrHash.elementID: 4376315680.63>
+                                    StaticText, 0x103673500, {{155.3, 727.7}, {91.0, 20.3}}, label: 'Don’t Allow' <AX element pid: 20977, elementOrHash.elementID: 4373901168.67>
+                        Other, 0x103673620, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4373788624.9>
+                          Other, 0x103673740, {{0.0, 0.0}, {402.0, 802.0}} <AX element pid: 20977, elementOrHash.elementID: 4373791920.12>

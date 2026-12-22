@@ -1,0 +1,80 @@
+diff --git a/AltStore/Core/Model/InstalledApp.swift b/AltStore/Core/Model/InstalledApp.swift
+index ccb7133c..1626fcf7 100644
+--- a/AltStore/Core/Model/InstalledApp.swift
++++ b/AltStore/Core/Model/InstalledApp.swift
+@@ -191,6 +191,12 @@ public class InstalledApp: BaseEntity, InstalledAppProtocol
+     }
+     
+     @objc public var hasUpdate: Bool {
++        // This SideStore is a patched build. An update from any source would replace it
++        // with the unpatched app, so it is never offered to itself.
++        if self.bundleIdentifier == StoreApp.altstoreAppID {
++            return false
++        }
++
+         // Basic validation
+         guard isActive,
+               let storeApp = self.storeApp,
+diff --git a/SideStore/Core/Operations/PipelineOperations/FetchProvisioningProfilesOperation.swift b/SideStore/Core/Operations/PipelineOperations/FetchProvisioningProfilesOperation.swift
+index e0e23996..3a69c9fb 100644
+--- a/SideStore/Core/Operations/PipelineOperations/FetchProvisioningProfilesOperation.swift
++++ b/SideStore/Core/Operations/PipelineOperations/FetchProvisioningProfilesOperation.swift
+@@ -13,6 +13,12 @@ import CoreData
+ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperationContext, [String: ALTProvisioningProfile]>, @unchecked Sendable {
+     
+     override func execute(parentProgress: Progress?) async throws -> [String: ALTProvisioningProfile] {
++        let profiles = try await self.fetchProfiles(parentProgress: parentProgress)
++        try self.verifyHealthKit(in: profiles)
++        return profiles
++    }
++
++    private func fetchProfiles(parentProgress: Progress?) async throws -> [String: ALTProvisioningProfile] {
+         let startTime = CFAbsoluteTimeGetCurrent()
+         debugLog("[FetchProvisioningProfilesOperation] execute() started")
+         defer {
+@@ -101,6 +107,34 @@ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperat
+     }
+ 
+ 
++    // Signing keeps only the entitlements Apple put in the profile. If Apple did not grant
++    // HealthKit, fail here rather than install an app whose Health access silently never works.
++    private func verifyHealthKit(in profiles: [String: ALTProvisioningProfile]) throws {
++        guard let targetAppBundle = self.context.targetAppBundle else { return }
++        let mainID = self.context.targetBundleIdentifier
++
++        var bundles = [(targetAppBundle, mainID)]
++        bundles += targetAppBundle.appExtensions.map {
++            ($0, $0.bundleIdentifier.replacingOccurrences(of: targetAppBundle.bundleIdentifier, with: mainID))
++        }
++
++        for (bundle, identifier) in bundles {
++            var requested = self.context.customEntitlementsByBundleID[bundle.bundleIdentifier] ?? bundle.entitlements
++            for (key, value) in self.context.additionalEntitlements {
++                requested[key.rawValue] = value
++            }
++            let profile = self.context.useMainProfile ? profiles[mainID] : profiles[identifier]
++            let missing = HealthKitCapability.missingEntitlements(requested: requested, granted: profile?.entitlements ?? [:])
++            guard missing.isEmpty else {
++                let reason = "Apple did not grant HealthKit for “\(bundle.name)” (\(identifier)). "
++                    + "The provisioning profile is missing: \(missing.joined(separator: ", ")). "
++                    + "Nothing was installed or refreshed, because the app would have run without Apple Health access."
++                self.debugLog("[FetchProvisioningProfiles] \(reason)")
++                throw OperationError.forbidden(failureReason: reason)
++            }
++        }
++    }
++
+     private func getPreferredBundleID(for targetAppBundle: ALTApplication, team: ALTTeam) async -> String? {
+         await DatabaseManager.shared.persistentContainer.performBackgroundTask { [weak self] (context) -> String? in
+             guard let self else { return nil }
+@@ -295,7 +329,9 @@ private extension FetchProvisioningProfilesOperation{
+             return updated
+         } catch {
+             self.debugLog("[FetchProvisioningProfiles] Failed to update features for App ID \(appID.bundleIdentifier). \(error.localizedDescription)")
+-            throw error
++            guard targetFeatures[.healthKit] == "true" else { throw error }
++            throw OperationError.forbidden(failureReason: "Apple did not accept the capability request, which includes HealthKit, "
++                + "for “\(appID.bundleIdentifier)”: \(error.localizedDescription)")
+         }
+     }
+     

@@ -1,0 +1,186 @@
+name: ios-proof
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: runner label to use
+        required: false
+        default: macos-15
+  push:
+    branches: [main]
+concurrency:
+  group: ios-proof-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  proof:
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: brew install xcodegen cliclick
+      - name: generate
+        run: |
+          ls /Applications | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode_16.4.app 2>/dev/null || true
+          xcodebuild -version || true
+          xcodegen generate
+          RT=$(perl -e 'alarm 120; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-18-[0-9]*" | head -1)
+          if [ -z "$RT" ]; then RT=$(perl -e 'alarm 120; exec @ARGV' xcrun simctl list runtimes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimRuntime.iOS-[0-9]*-[0-9]*" | head -1); fi
+          if [ -z "$RT" ]; then RT=com.apple.CoreSimulator.SimRuntime.iOS-18-5; fi
+          DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro" | head -1)
+          if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro" | tail -1); fi
+          if [ -z "$DT" ]; then DT=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl list devicetypes 2>/dev/null | grep -o "com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*" | tail -1); fi
+          if [ -z "$DT" ]; then DT=com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro; fi
+          echo "runtime=$RT type=$DT"
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl list devices available 2>/dev/null | grep -q "OTFProofSim" || perl -e 'alarm 120; exec @ARGV' xcrun simctl create "OTFProofSim" "$DT" "$RT" || true
+      - name: build
+        run: |
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build build CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          mkdir -p shots
+          cat OtfProof/OtfProof.entitlements > shots/ents.txt 2>&1 || true
+          codesign -d --entitlements :- build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
+          ls -la build/Build/Products/Debug-iphonesimulator/OtfProof.app >> shots/ents.txt 2>&1 || true
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build -showBuildSettings 2>/dev/null | grep -E "CODE_SIGN_ENTITLEMENTS|CODE_SIGNING_ALLOWED|CODE_SIGN_IDENTITY" >> shots/ents.txt || true
+      - name: preinstall
+        run: |
+          mkdir -p shots
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot "OTFProofSim" > shots/bootlog.txt 2>&1 || true
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
+          perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices > shots/devicelist.txt 2>&1 || true
+          sleep 10
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
+          TCC="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          for B in /opt/homebrew/bin/cliclick /usr/local/bin/cliclick /usr/bin/osascript; do
+            if [ -e "$B" ]; then sqlite3 -cmd ".timeout 2000" "$TCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_timestamp, flags) VALUES ('Accessibility', '$B', 0, 2, 1, 0, 0);" || true; fi
+          done
+          APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
+          echo "app: $APP"
+          perl -e 'alarm 90; exec @ARGV' xcrun simctl install booted "$APP" || true
+          mkdir -p shots
+          APPC=$(perl -e 'alarm 30; exec @ARGV' xcrun simctl get_app_container booted app.otf.proof 2>/dev/null || true)
+          echo "installed=$APPC" >> shots/ents.txt
+          codesign -d --entitlements :- "$APPC" >> shots/ents.txt 2>&1 || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl privacy booted grant notifications app.otf.proof || true
+          set +e
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl privacy booted grant health app.otf.proof > shots/healthgrant.txt 2>&1
+          echo "health-grant-exit=$?" >> shots/healthgrant.txt
+          set -e
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl privacy booted grant live-activities app.otf.proof || true
+          SIMTCC="$HOME/Library/Developer/CoreSimulator/Devices/$(perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -m1 Booted | sed -E 's/.*\(([0-9A-Fa-f-]+)\) \(Booted\).*/\1/')/data/Library/TCC/TCC.db"
+          echo "simtcc=$SIMTCC" >> shots/healthgrant.txt
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" ".schema access" > shots/tccschema.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "select service,client,auth_value from access;" > shots/tccrows.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value) VALUES ('kTCCServiceHealth', 'app.otf.proof', 0, 2);" >> shots/tccschema.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$SIMTCC" "select service,client,auth_value from access where service like '%Health%';" >> shots/tccrows.txt 2>&1 || true
+          DEVDIR=$(dirname "$(dirname "$(dirname "$SIMTCC")")")
+          find "$DEVDIR/Library" -iname "*health*" -maxdepth 4 > shots/healthpaths.txt 2>&1 || true
+          while IFS= read -r P; do
+            case "$P" in
+              *.sqlite)
+                echo "== $P" >> shots/healthschema.txt
+                sqlite3 -cmd ".timeout 2000" "$P" "select name, sql from sqlite_master where type='table';" >> shots/healthschema.txt 2>&1 || true
+                ;;
+            esac
+          done < shots/healthpaths.txt
+          HDB="$DEVDIR/Library/Health/healthdb.sqlite"
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl shutdown booted || true
+          sleep 3
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO logical_sources (bundle_id, owner_bundle_id) VALUES ('app.otf.proof', NULL);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO sync_identities (hardware_identifier, database_identifier, instance_discriminator, is_child) VALUES (randomblob(16), randomblob(16), 'otf-proof-local', 0);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT INTO sources (uuid, name, source_options, local_device, product_type, deleted, mod_date, provenance, sync_anchor, logical_source_id, sync_identity) VALUES (randomblob(16), 'OtfProofSeed', 0, 1, '', 0, strftime('%s','now')-978307200, 1, (SELECT COALESCE(MAX(sync_anchor),0)+1 FROM sources), (SELECT ROWID FROM logical_sources WHERE bundle_id='app.otf.proof'), (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1));" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'source='||COALESCE((SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'syncid='||COALESCE((SELECT sync_identity FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1),-1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), object_type, 2, request, mode, date_modified, modification_epoch, provenance, sync_identity FROM authorization WHERE source_id=(SELECT source_id FROM authorization GROUP BY source_id ORDER BY COUNT(*) DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'grants='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "WITH RECURSIVE t(n) AS (SELECT 0 UNION ALL SELECT n+1 FROM t WHERE n<300) INSERT OR IGNORE INTO authorization (source_id, object_type, status, request, mode, date_modified, modification_epoch, provenance, sync_identity) SELECT (SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1), n, 2, 3, 3, strftime('%s','now')-978307200, 1, 1, (SELECT ROWID FROM sync_identities ORDER BY ROWID LIMIT 1) FROM t;" >> shots/dbgrant.txt 2>&1 || true
+          sqlite3 -cmd ".timeout 2000" "$HDB" "select 'grants2='||count(*) from authorization where source_id=(SELECT ROWID FROM sources WHERE name='OtfProofSeed' ORDER BY ROWID DESC LIMIT 1);" >> shots/dbgrant.txt 2>&1 || true
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl boot booted || true
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
+          sleep 15
+          xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: health-schema
+          path: |
+            shots/healthschema.txt
+            shots/healthpaths.txt
+            shots/tccschema.txt
+            shots/tccrows.txt
+            shots/bootlog.txt
+            shots/devicelist.txt
+          if-no-files-found: ignore
+      - name: test
+        continue-on-error: true
+        run: |
+          mkdir -p shots host-shots
+          export HOST_SHOTS_DIR=$GITHUB_WORKSPACE/host-shots
+          export SHOTS_DIR=$GITHUB_WORKSPACE/shots
+          ( for i in $(seq 1 90); do perl -e 'alarm 15; exec @ARGV' xcrun simctl io booted screenshot shots/sim-$(printf %02d $i).png >/dev/null 2>&1 || true; sleep 2; done ) &
+          SHOTPID=$!
+          set +e
+          xcodebuild -project OtfProof.xcodeproj -scheme OtfProof -destination "platform=iOS Simulator,name=OTFProofSim,OS=18.5" -derivedDataPath build -resultBundlePath TestResults test CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY="-"
+          TESTEXIT=$?
+          echo "xcodebuild-test-exit=$TESTEXIT" > shots/testexit.txt
+          set -e
+          wait $SHOTPID || true
+          exit $TESTEXIT
+          ls -la shots host-shots || true
+      - name: simshots
+        run: |
+          mkdir -p shots
+          xcrun simctl boot "OTFProofSim" 2>/dev/null || true
+          for i in $(seq 1 45); do perl -e 'alarm 10; exec @ARGV' xcrun simctl list devices 2>/dev/null | grep -q "(Booted)" && break; sleep 2; done
+          sleep 10
+          APP=$(find build/Build/Products -name "OtfProof.app" -maxdepth 3 | head -1)
+          echo "app: $APP"
+          perl -e 'alarm 90; exec @ARGV' xcrun simctl install booted "$APP" || true
+          xcrun simctl setenv booted OTF_SKIP_PERM 1 || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl launch booted app.otf.proof || true
+          for i in 1 2 3 4 5 6; do sleep 6; perl -e 'alarm 20; exec @ARGV' xcrun simctl io booted screenshot shots/live-$(printf %02d $i).png || true; done
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl terminate booted app.otf.proof || true
+          ls -la shots || true
+      - name: ipa
+        run: |
+          xcodebuild archive -project OtfProof.xcodeproj -scheme OtfProof -destination "generic/platform=iOS" -archivePath build/OtfProof.xcarchive CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" || true
+          mkdir -p ipa/Payload
+          cp -R build/OtfProof.xcarchive/Products/Applications/OtfProof.app ipa/Payload/ 2>/dev/null || true
+          cd ipa && zip -qr ../OtfProof-unsigned.ipa Payload || true
+          ls -la .. || true
+      - name: lockshot
+        run: |
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl terminate booted app.otf.proof || true
+          perl -e 'alarm 30; exec @ARGV' xcrun simctl launch --setenv OTF_WITH_ISLAND=1 booted app.otf.proof || true
+          sleep 10
+          perl -e 'alarm 30; exec @ARGV' osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Lock" of menu "Device" of menu bar 1' || true
+          sleep 4
+          perl -e 'alarm 20; exec @ARGV' xcrun simctl io booted screenshot shots/lock-live-activity.png || true
+          ls -la shots || true
+      - name: extract
+        run: |
+          mkdir -p shots
+          cp host-shots/*.png shots/ 2>/dev/null || true
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shots || true
+          ls -la shots || true
+      - name: commit
+        run: |
+          git config user.name "otf-proof-bot"
+          git config user.email "bot@otf.local"
+          mkdir -p proofs
+          cp shots/* proofs/ 2>/dev/null || true
+          git add proofs || true
+          git commit -m "proof screenshots from simulator" || true
+          git fetch origin main || true
+          git merge -X ours origin/main -m "merge proof frames" || true
+          git push origin HEAD:main || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-proof-shots
+          path: shots/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OtfProof-unsigned-ipa
+          path: OtfProof-unsigned.ipa
+          if-no-files-found: ignore

@@ -1,0 +1,31 @@
+Application, 0x104187c50, pid: 21504, label: 'OtfProof' <App element pid: 21504>
+  Window (Main), 0x10418d250, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4385170240.4>
+    Other, 0x10418b6c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4385357824.5>
+      Other, 0x10418a930, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4396172896.6>
+        Other, 0x104187fc0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4385343152.7>
+          Other, 0x104186470, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4385378032.8>
+            WebView, 0x104189810, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4412857344.9>
+              WebView, 0x10418afe0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4404481024.10>
+                WebView, 0x10418ac90, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 4404377600.15>
+                  Other, 0x10418a5c0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21504, elementOrHash.elementID: 13010950858702742664.9999>
+                    Other, 0x10426f930, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21522, elementOrHash.elementID: 105553150896208.3>
+                      Other, 0x10426eae0, {{0.0, 0.0}, {402.0, 874.0}} <AX element pid: 21522, elementOrHash.elementID: 105553118904032.4>
+                        Other, 0x104270e10, {{0.0, 0.0}, {402.0, 874.0}}, label: 'OTF | On The Field', Focused <AX element pid: 21522, elementOrHash.elementID: 105553118904160.5>
+                          Other, 0x10427c390, {{21.0, 317.0}, {360.0, 240.0}}, label: 'form', Focused <AX element pid: 21522, elementOrHash.elementID: 105553118922976.6>
+                            Other, 0x10427c4b0, {{36.0, 332.0}, {330.0, 22.0}}, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118923552.7>
+                              StaticText, 0x104273670, {{36.0, 333.0}, {28.0, 19.0}}, label: 'OTF', value: OTF, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118930304.12>
+                            Other, 0x104273790, {{36.0, 365.0}, {330.0, 37.0}}, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118923584.8>
+                              StaticText, 0x1042705c0, {{36.0, 366.0}, {313.0, 35.0}}, label: 'One passcode, one cloud home, every device. Type it and your data arrives with it.', value: One passcode, one ..., Focused <AX element pid: 21522, elementOrHash.elementID: 105553118930784.13>
+                            SecureTextField, 0x1042706e0, {{36.0, 413.0}, {330.0, 42.0}}, placeholderValue: 'Passcode', value: Passcode, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118923712.9>
+                            Button, 0x10426fbe0, {{36.0, 462.0}, {330.0, 45.0}}, label: 'Open OTF', Focused <AX element pid: 21522, elementOrHash.elementID: 105553118923744.10>
+                            Other, 0x10426fd00, {{36.0, 516.0}, {330.0, 16.0}}, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118923776.11>
+                              StaticText, 0x10426fe20, {{154.0, 517.0}, {28.0, 14.0}}, label: 'build', value: build , Focused <AX element pid: 21522, elementOrHash.elementID: 105553118933440.14>
+                              StaticText, 0x10427ca50, {{181.0, 517.0}, {67.0, 14.0}}, label: '2026-12-05.1', value: 2026-12-05.1, Focused <AX element pid: 21522, elementOrHash.elementID: 105553118933568.15>
+                Other, 0x10427cb70, {{369.0, 55.7}, {30.0, 762.3}}, label: 'Vertical scroll bar, 1 page', value: 0% <AX element pid: 21504, elementOrHash.elementID: 4397082496.16>
+                  Other, 0x10427cc90, {{396.0, 154.7}, {3.0, 660.3}} <AX element pid: 21504, elementOrHash.elementID: 4397082960.18>
+                Other, 0x104278480, {{56.0, 841.0}, {290.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0% <AX element pid: 21504, elementOrHash.elementID: 4396284640.17>
+                  Other, 0x1042785a0, {{59.0, 868.0}, {284.0, 3.0}} <AX element pid: 21504, elementOrHash.elementID: 4396285104.19>
+                Other, 0x1042786c0, {{369.0, 55.7}, {30.0, 762.3}}, label: 'Vertical scroll bar, 1 page', value: 0% <AX element pid: 21504, elementOrHash.elementID: 4397082496.16>
+                  Other, 0x1042787e0, {{396.0, 154.7}, {3.0, 660.3}} <AX element pid: 21504, elementOrHash.elementID: 4397082960.18>
+                Other, 0x104278900, {{56.0, 841.0}, {290.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0% <AX element pid: 21504, elementOrHash.elementID: 4396284640.17>
+                  Other, 0x104278a20, {{59.0, 868.0}, {284.0, 3.0}} <AX element pid: 21504, elementOrHash.elementID: 4396285104.19>

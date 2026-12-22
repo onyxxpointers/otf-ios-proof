@@ -1,0 +1,55 @@
+import SwiftUI
+import WebKit
+import UserNotifications
+
+struct WebHold: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { Bridge.shared.makeWebView() }
+    func updateUIView(_ v: WKWebView, context: Context) {}
+}
+
+@main
+struct OtfProofApp: App {
+    @UIApplicationDelegateAdaptor(AppDel.self) var del
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            WebHold().ignoresSafeArea()
+        }
+        // The app delegate's become-active callbacks are not called for scene-based apps.
+        .onChange(of: phase, initial: true) { _, new in
+            switch new {
+            case .active: Bridge.shared.activated()
+            case .background:
+                OtfFace.gate.enteredBackground()
+                RingSync.schedule()
+            default: break
+            }
+        }
+    }
+}
+
+final class AppDel: NSObject, UIApplicationDelegate {
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let plus = UNNotificationAction(identifier: "PLUS15", title: "+15 s", options: [])
+        let minus = UNNotificationAction(identifier: "MINUS15", title: "-15 s", options: [])
+        let file = UNNotificationAction(identifier: "FILE", title: "Say why", options: [])
+        let stop = UNNotificationAction(identifier: "STOPTIMER", title: "Stop and log", options: [])
+        let pause = UNNotificationAction(identifier: "PAUSETIMER", title: "Pause", options: [])
+        let glass = UNNotificationAction(identifier: "LOGWATER", title: "Log a glass", options: [])
+        let done = UNNotificationAction(identifier: "DONETASK", title: "Mark done", options: [])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: [])])
+        #if targetEnvironment(simulator)
+        center.requestAuthorization(options: [.provisional, .sound]) { _, _ in }
+        #else
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        #endif
+        center.delegate = Bridge.shared
+        RingSync.register()
+        #if targetEnvironment(simulator)
+        SimulatorHooks.run()
+        #endif
+        return true
+    }
+}
