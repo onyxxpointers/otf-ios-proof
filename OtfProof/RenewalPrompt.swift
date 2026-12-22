@@ -26,6 +26,7 @@ final class RenewalPromptModel: ObservableObject {
 
 struct RenewalPromptView: View {
     @ObservedObject var model: RenewalPromptModel
+    @AppStorage(Renewal.useShortcutKey) private var useShortcut = false
 
     var body: some View {
         VStack(spacing: 20) {
@@ -36,6 +37,9 @@ struct RenewalPromptView: View {
                 Text("It stops opening \(deadline.formatted(.dateTime.weekday(.wide).day().month().hour().minute())).")
                     .font(.title3).multilineTextAlignment(.center)
             }
+            Text(Renewal.requirement).font(.headline).multilineTextAlignment(.center)
+            Toggle("Use my \"\(Renewal.shortcutName)\" shortcut (optional)", isOn: $useShortcut)
+                .font(.footnote)
             Text(model.reminders).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("renewal-status")
             Spacer()
             Button { RenewalCenter.requestRenew() } label: { Text("Renew now").frame(maxWidth: .infinity) }

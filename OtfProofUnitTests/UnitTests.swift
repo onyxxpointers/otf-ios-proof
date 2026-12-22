@@ -212,6 +212,11 @@ final class RenewalScheduleTests: XCTestCase {
         XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 12), snoozedUntil: at(8, 14), calendar: cal))
     }
 
+    func testShortcutIsOptionalAndNamed() {
+        XCTAssertEqual(Renewal.link(useShortcut: true).absoluteString, "shortcuts://run-shortcut?name=Renew%20OTF")
+        XCTAssertTrue(SigningNotifications.content(expiry: nil).body.contains("WireGuard"))
+    }
+
     func testNoReminderHasASound() {
         let content = SigningNotifications.content(expiry: at(10, 14))
         XCTAssertNil(content.sound)
@@ -221,6 +226,7 @@ final class RenewalScheduleTests: XCTestCase {
 
     func testRenewURLUsesSideStoreScheme() {
         XCTAssertEqual(Renewal.url.absoluteString, "sidestore://refresh-all")
+        XCTAssertEqual(Renewal.link(useShortcut: false), Renewal.url)
     }
 }
 

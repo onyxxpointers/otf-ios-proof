@@ -141,7 +141,10 @@ enum RingSync {
         var ok = true
         // Only today's row may be reported as today.
         if let today = days.last, today["date"] as? String == DayKey.string(Date(), Calendar.current) {
-            ok = await post("/ingest", ["steps": today["steps"] ?? 0, "hr": today["hr"] ?? NSNull(), "sleep": today["sleep"] ?? NSNull(), "source": "healthkit"])
+            // A missing step count is left out: sent as 0 it would overwrite the real one.
+            var body: [String: Any] = ["hr": today["hr"] ?? NSNull(), "sleep": today["sleep"] ?? NSNull(), "source": "healthkit"]
+            body["steps"] = today["steps"]
+            ok = await post("/ingest", body)
         }
         let history = await post("/ingest-history", ["days": days])
         return ok && history

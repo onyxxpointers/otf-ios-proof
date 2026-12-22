@@ -13,7 +13,7 @@ struct SigningNotifications: ReminderBackend {
     static func content(expiry: Date?) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "App signature expires \(renewalDeadline(expiry))"
-        content.body = "Renew in SideStore, or this app stops opening."
+        content.body = "Renew in SideStore, or this app stops opening. \(Renewal.requirement)"
         content.categoryIdentifier = Renewal.category
         content.threadIdentifier = Renewal.category
         content.sound = nil

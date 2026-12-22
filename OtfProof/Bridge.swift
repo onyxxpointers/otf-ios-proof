@@ -173,9 +173,11 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case "storePasscode":
             if let p = dict["pw"] as? String, !p.isEmpty {
                 OtfFace.savePasscode(p)
-                evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { value in
+                evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { [weak self] value in
                     if let code = value as? String { SyncCode.store(code) }
                     OtfFace.markInstall()
+                    // First login of a new install: ask for Health now, not at the next launch.
+                    self?.syncAll(urgent: true)
                 }
             }
         case "faceNow":

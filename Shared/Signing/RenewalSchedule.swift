@@ -5,6 +5,12 @@ enum Renewal {
     /// Stock SideStore ignores an unknown host (SideStore/DeepLinks/URLHandler.swift), so
     /// there the link only brings SideStore to the front.
     static let url = URL(string: "sidestore://refresh-all")!
+    /// Optional, made by the user: turns the VPN on, waits, then opens `url`.
+    static let shortcutName = "Renew OTF"
+    static let shortcutURL = URL(string: "shortcuts://run-shortcut?name=Renew%20OTF")!
+    static let useShortcutKey = "renewalUsesShortcut"
+    static func link(useShortcut: Bool) -> URL { useShortcut ? shortcutURL : url }
+    static let requirement = "Wi-Fi and WireGuard must be on."
     static let category = "EXPIRY"
     static let renewAction = "RENEW"
     static let snoozeAction = "SNOOZE_SIGNING"

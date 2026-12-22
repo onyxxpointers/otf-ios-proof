@@ -76,7 +76,7 @@ jobs:
       - name: unit tests
         id: unit
         if: ${{ !cancelled() }}
-        run: ci/run_tests.sh unit OtfProofUnit 52
+        run: ci/run_tests.sh unit OtfProofUnit 53
 
       - name: UI tests
         id: ui
