@@ -3,16 +3,19 @@ import Foundation
 struct OtfCommand: Codable, Equatable {
     enum Kind: String { case timerPause, timerResume, timerStop, logWater, markDone }
 
-    /// What the web app's applyNativeCmds reads: `ml` for logWater, `title` (or `taskId`)
+    /// What the web app's applyNativeCmds reads: `ml` for logWater, `taskId` (preferred) or `title`
     /// for markDone. Absent fields are left out, so an empty payload encodes as `{}`.
     struct Payload: Codable, Equatable {
         var ml: Int?
         var title: String?
+        var taskId: String?
 
         /// The worker drops commands whose payload exceeds 512 bytes. A shortened title
         /// would match nothing, so an oversized one is omitted.
-        static func markDone(title: String) -> Payload {
-            Payload(title: title.isEmpty || title.utf8.count > 200 ? nil : title)
+        static func markDone(taskId: String = "", title: String) -> Payload {
+            // An id cannot drift onto another task, so it goes alone when known.
+            if !taskId.isEmpty, taskId.utf8.count <= 200 { return Payload(taskId: taskId) }
+            return Payload(title: title.isEmpty || title.utf8.count > 200 ? nil : title)
         }
     }
 

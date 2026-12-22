@@ -436,6 +436,7 @@ final class CommandQueueTests: XCTestCase {
         let water = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(OtfCommand(.logWater, payload: .init(ml: 250)))) as? [String: Any])
         XCTAssertEqual((water["payload"] as? [String: Any])?["ml"] as? Int, 250)
         XCTAssertEqual(OtfCommand.Payload.markDone(title: "Read").title, "Read")
+        XCTAssertEqual(OtfCommand.Payload.markDone(taskId: "t1", title: "Read"), .init(taskId: "t1"))
         XCTAssertNil(OtfCommand.Payload.markDone(title: "").title)
         XCTAssertNil(OtfCommand.Payload.markDone(title: String(repeating: "x", count: 300)).title)
     }

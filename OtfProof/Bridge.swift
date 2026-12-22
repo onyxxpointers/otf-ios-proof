@@ -156,6 +156,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             WidgetCenter.shared.reloadAllTimelines()
         case "taskDone":
             WidgetState.set("topMit", (dict["next"] as? String) ?? "")
+            // Empty until the page sends one; the title is used then.
+            WidgetState.set("topMitId", (dict["nextId"] as? String) ?? "")
             WidgetCenter.shared.reloadAllTimelines()
         case "moneyLine":
             WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")

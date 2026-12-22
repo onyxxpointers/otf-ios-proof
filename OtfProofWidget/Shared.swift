@@ -176,9 +176,11 @@ struct MarkDone: LiveActivityIntent {
         // Clear the line first so a second tap cannot complete a second task.
         let title = WidgetState.str("topMit")
         guard !title.isEmpty else { return .result() }
+        let taskId = WidgetState.str("topMitId")
         WidgetState.set("topMit", "")
+        WidgetState.set("topMitId", "")
         WidgetCenter.shared.reloadAllTimelines()
-        await Commands.issue(.markDone, payload: .markDone(title: title))
+        await Commands.issue(.markDone, payload: .markDone(taskId: taskId, title: title))
         return .result()
     }
 }
