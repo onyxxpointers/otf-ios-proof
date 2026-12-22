@@ -88,5 +88,6 @@ struct OtfProofWidgetBundle: WidgetBundle {
     var body: some Widget {
         OtfLiveActivity()
         ControlsWidget()
+        RenewalCardActivity()
     }
 }

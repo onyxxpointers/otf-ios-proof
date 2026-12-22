@@ -9,7 +9,7 @@ import zipfile
 
 HEALTH = "com.apple.developer.healthkit"
 GROUPS = "com.apple.security.application-groups"
-TEST_MARKERS = [b"prooflog", b"OTF_RING_TEST", b"ringchain", b"OTF_TEST_SYNC_CODE", b"OTF_RUN_INTENTS",
+TEST_MARKERS = [b"prooflog", b"OTF_RING_TEST", b"ringchain", b"OTF_TEST_", b"OTF_RUN_INTENTS",
                 b"OTF_SKIP_HEALTH", b"OTF_SYNC_URL", b"OTF_WEB_URL", b"OTF_WITH_ISLAND", b"127.0.0.1", b"Stub session"]
 
 EXPECTED = {
@@ -66,6 +66,8 @@ def main(path):
                     "NSHealthUpdateUsageDescription", "NSFaceIDUsageDescription", "NSAppTransportSecurity"]:
             if key in info:
                 print(f"    {key}: {info[key]}")
+        if "NSAlarmKitUsageDescription" in info:
+            failures.append(f"{bid}: AlarmKit usage description present")
         print(f"    embedded.mobileprovision: {b + 'embedded.mobileprovision' in names}")
         for key, value in EXPECTED.get(bid, {}).items():
             if not ents or ents.get(key) != value:
@@ -81,6 +83,8 @@ def main(path):
         if n.endswith("/"):
             continue
         data = z.read(n)
+        if b"AlarmKit" in data:
+            failures.append(f"AlarmKit referenced by {n}")
         for marker in TEST_MARKERS:
             if marker in data:
                 failures.append(f"test string {marker.decode()} found in {n}")

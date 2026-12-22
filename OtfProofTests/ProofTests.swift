@@ -92,6 +92,37 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(requests("/cmd").isEmpty, "accepted commands must not be sent again")
     }
 
+    private func signingApp(_ extra: [String: String]) -> XCUIApplication {
+        app(["OTF_SKIP_HEALTH": "1", "OTF_TEST_EXPIRY_HOURS": "48"].merging(extra) { _, new in new })
+    }
+
+    func test3RenewalSheetOffersRenewOrSnooze() throws {
+        _ = http("/_mode", ["cmd": 200])
+        let first = signingApp(["OTF_TEST_RESET_REMINDERS": "1"])
+        first.launch()
+        XCTAssertTrue(first.staticTexts["Renew OTF"].waitForExistence(timeout: 60), "sheet did not appear with 48 hours left")
+        XCTAssertTrue(first.buttons["Renew now"].exists)
+        XCTAssertTrue(first.buttons["Snooze 3 hours"].exists)
+        let status = first.staticTexts.matching(NSPredicate(format: "label CONTAINS 'silent reminders set'")).firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 30), "backup reminders were not scheduled")
+        attach("renewal-sheet")
+        first.swipeDown(velocity: .fast)
+        XCTAssertTrue(first.staticTexts["Renew OTF"].exists, "the sheet cannot be swiped away")
+        first.buttons["Renew now"].tap()
+        XCTAssertTrue(first.alerts["SideStore is not installed"].waitForExistence(timeout: 20))
+        attach("sidestore-missing")
+        first.alerts.buttons["OK"].tap()
+        first.buttons["Snooze 3 hours"].tap()
+        XCTAssertTrue(first.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+        first.terminate()
+
+        let second = signingApp([:])
+        second.launch()
+        XCTAssertTrue(second.webViews.firstMatch.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertFalse(second.staticTexts["Renew OTF"].exists, "snooze must hold across launches")
+    }
+
     /// Answers the real Health permission sheet, then checks what reaches the backend.
     func test2RingChain() throws {
         _ = http("/_mode", ["cmd": 200])
@@ -109,7 +140,9 @@ final class ProofTests: XCTestCase {
             }
             return nil
         }
-        XCTAssertTrue(poll(90) { element("UIA.Health.AuthSheet.AllCategoryButton", "Turn On All") != nil }, "Health sheet did not appear")
+        let appeared = poll(90) { element("UIA.Health.AuthSheet.AllCategoryButton", "Turn On All") != nil }
+        if !appeared { print("APP-TREE\n\(app.debugDescription)\nSPRINGBOARD-TREE\n\(springboard.debugDescription)") }
+        XCTAssertTrue(appeared, "Health sheet did not appear")
         attach("health-sheet")
         element("UIA.Health.AuthSheet.AllCategoryButton", "Turn On All")?.tap()
         Thread.sleep(forTimeInterval: 1)

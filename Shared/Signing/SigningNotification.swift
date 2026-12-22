@@ -1,0 +1,40 @@
+import Foundation
+import UserNotifications
+
+func renewalDeadline(_ expiry: Date?) -> String {
+    expiry.map { $0.formatted(.dateTime.weekday(.abbreviated).hour().minute()) } ?? "soon"
+}
+
+/// Silent backup reminders in their own category: no sound (so no vibration) and passive,
+/// so they never light the screen or interrupt.
+struct SigningNotifications: ReminderBackend {
+    private let prefix = "signing-"
+
+    static func content(expiry: Date?) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "App signature expires \(renewalDeadline(expiry))"
+        content.body = "Renew in SideStore, or this app stops opening."
+        content.categoryIdentifier = Renewal.category
+        content.threadIdentifier = Renewal.category
+        content.sound = nil
+        content.interruptionLevel = .passive
+        return content
+    }
+
+    private func id(_ id: UUID) -> String { prefix + id.uuidString }
+
+    func scheduled() async -> Set<UUID> {
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        return Set(pending.compactMap { $0.identifier.hasPrefix(prefix) ? UUID(uuidString: String($0.identifier.dropFirst(prefix.count))) : nil })
+    }
+
+    func schedule(_ uuid: UUID, at date: Date, expiry: Date?) async throws {
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(uuid), content: Self.content(expiry: expiry), trigger: trigger))
+    }
+
+    func cancel(_ uuid: UUID) async {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id(uuid)])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id(uuid)])
+    }
+}

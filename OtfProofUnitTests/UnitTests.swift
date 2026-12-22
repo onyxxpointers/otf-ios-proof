@@ -1,4 +1,5 @@
 import XCTest
+import UserNotifications
 
 final class SleepMathTests: XCTestCase {
     private var cal: Calendar = {
@@ -90,64 +91,222 @@ final class ProfileTests: XCTestCase {
 
     func testAbsentProfile() {
         XCTAssertNil(ProvisionProfile.load(from: Bundle(for: ProfileTests.self)))
-        XCTAssertEqual(ExpiryPlan.reminders(expiration: nil, now: Date()), [])
-    }
-
-    func testReminderTimes() {
-        let now = Date(timeIntervalSince1970: 1_000_000)
-        let day = 86400.0
-        XCTAssertEqual(ExpiryPlan.reminders(expiration: now + 7 * day, now: now).map(\.fireAt), [now + 4 * day, now + 6 * day])
-        XCTAssertEqual(ExpiryPlan.reminders(expiration: now + 2 * day, now: now).map(\.daysBefore), [1])
-        XCTAssertEqual(ExpiryPlan.reminders(expiration: now - day, now: now), [])
     }
 }
 
-private final class FakeCenter: ReminderCenter {
-    var pending: [String: Date] = [:]
-    var delivered: Set<String> = []
-    func removePending(_ ids: [String]) { ids.forEach { pending[$0] = nil } }
-    func removeDelivered(_ ids: [String]) { delivered.subtract(ids) }
-    func add(_ reminder: ExpiryReminder, now: Date) { pending[reminder.id] = reminder.fireAt }
+private final class FakeBackend: ReminderBackend, @unchecked Sendable {
+    var items: [UUID: Date] = [:]
+    var cancelled = 0
+    var limit = Int.max
+    struct Full: Error {}
+    func scheduled() async -> Set<UUID> { Set(items.keys) }
+    func schedule(_ id: UUID, at date: Date, expiry: Date?) async throws {
+        guard items.count < limit else { throw Full() }
+        items[id] = date
+    }
+    func cancel(_ id: UUID) async { if items.removeValue(forKey: id) != nil { cancelled += 1 } }
+    var dates: [Date] { items.values.sorted() }
 }
 
-final class ExpirySchedulerTests: XCTestCase {
-    private let day = 86400.0
-    private let now = Date(timeIntervalSince1970: 1_000_000)
-    private let suite = "expiry-tests-" + UUID().uuidString
-    private let center = FakeCenter()
-    private var scheduler: ExpiryScheduler { ExpiryScheduler(center: center, store: UserDefaults(suiteName: suite)!) }
+private func calendar(_ zone: String) -> Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = TimeZone(identifier: zone)!
+    return c
+}
 
-    override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
+final class RenewalScheduleTests: XCTestCase {
+    private let cal = calendar("Europe/Tallinn")
 
-    func testSchedulesThreeAndOneDayBefore() {
-        scheduler.refresh(expiration: now + 7 * day, now: now)
-        XCTAssertEqual(center.pending, ["profile-expiry-3d": now + 4 * day, "profile-expiry-1d": now + 6 * day])
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0, month: Int = 6) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour, minute: minute))!
+    }
+    private func march(_ day: Int, _ hour: Int) -> Date { at(day, hour, month: 3) }
+    private func text(_ dates: [Date]) -> [String] {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = cal.timeZone
+        f.dateFormat = "d HH:mm"
+        return dates.map(f.string)
     }
 
-    func testRenewalReplacesOldRemindersAndClearsShownWarnings() {
-        scheduler.refresh(expiration: now + 2 * day, now: now)
-        center.delivered = ["profile-expiry-3d"]
-        scheduler.refresh(expiration: now + 7 * day, now: now)
-        XCTAssertEqual(center.pending, ["profile-expiry-3d": now + 4 * day, "profile-expiry-1d": now + 6 * day])
-        XCTAssertTrue(center.delivered.isEmpty)
+    func testDailyFromThreeDaysThenEveryTwoHours() {
+        let out = RenewalSchedule.dates(expiry: at(10, 14), now: at(4, 12), calendar: cal)
+        XCTAssertEqual(text(out), ["7 11:00", "8 11:00", "9 11:00", "9 14:00", "9 16:00", "9 18:00", "9 20:00", "10 10:00", "10 12:00"])
     }
 
-    func testReopeningWithoutRenewalKeepsTheShownWarning() {
-        scheduler.refresh(expiration: now + 7 * day, now: now)
-        center.delivered = ["profile-expiry-3d"]
-        scheduler.refresh(expiration: now + 7 * day, now: now + 5 * day)
-        XCTAssertEqual(center.delivered, ["profile-expiry-3d"])
-        XCTAssertEqual(center.pending, ["profile-expiry-1d": now + 6 * day])
+    func testOnlyBetweenTenAndNineInTheEveningWhateverTheExpiryTime() {
+        for hour in 0..<24 {
+            for zone in ["Europe/Tallinn", "Asia/Tokyo", "America/Los_Angeles"] {
+                let c = calendar(zone)
+                let expiry = c.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: hour, minute: 30))!
+                let now = c.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 12))!
+                let out = RenewalSchedule.dates(expiry: expiry, now: now, calendar: c)
+                XCTAssertFalse(out.isEmpty)
+                for date in out {
+                    let h = c.component(.hour, from: date)
+                    XCTAssertTrue(h >= 10 && h < 21 && date < expiry, "expiry hour \(hour) \(zone) gave \(h)")
+                }
+            }
+        }
     }
 
-    func testProfileGoneCancelsEverything() {
-        scheduler.refresh(expiration: now + 7 * day, now: now)
-        scheduler.refresh(expiration: nil, now: now)
-        XCTAssertTrue(center.pending.isEmpty)
+    func testExpiryOvernightPromptsTheEveningBefore() {
+        for hour in [0, 3, 9] {
+            let out = RenewalSchedule.dates(expiry: at(10, hour), now: at(1, 12), calendar: cal)
+            XCTAssertEqual(text(out).last, "9 20:00", "expiry at \(hour)")
+        }
+    }
+
+    func testLastChanceStaysInsideTheWindow() {
+        XCTAssertEqual(text(RenewalSchedule.dates(expiry: at(10, 3), now: at(9, 20, 20), calendar: cal)), ["9 20:30"])
+        XCTAssertEqual(text(RenewalSchedule.dates(expiry: at(10, 3), now: at(9, 20, 50), calendar: cal)), ["9 20:55"])
+        XCTAssertEqual(RenewalSchedule.dates(expiry: at(10, 3), now: at(9, 21, 30), calendar: cal), [])
+    }
+
+    func testNothingWithoutExpiryOrAfterIt() {
+        XCTAssertEqual(RenewalSchedule.dates(expiry: nil, now: at(1, 12), calendar: cal), [])
+        XCTAssertEqual(RenewalSchedule.dates(expiry: at(1, 11), now: at(1, 12), calendar: cal), [])
+    }
+
+    func testSnoozeIsThreeHoursInsideTheWindow() {
+        let far = at(12, 12)
+        func snooze(_ expiry: Date?, _ now: Date) -> [String] {
+            RenewalSchedule.snoozeDate(expiry: expiry, now: now, calendar: cal).map { text([$0]) } ?? []
+        }
+        XCTAssertEqual(snooze(far, at(9, 12)), ["9 15:00"])
+        XCTAssertEqual(snooze(far, at(9, 18)), ["10 10:00"])
+        XCTAssertEqual(snooze(far, at(9, 4)), ["9 10:00"])
+        XCTAssertEqual(snooze(nil, at(9, 12)), ["9 15:00"])
+        XCTAssertEqual(snooze(at(9, 14), at(9, 12)), ["9 13:00"])
+        XCTAssertEqual(snooze(at(10, 8), at(9, 19)), ["9 20:55"])
+        XCTAssertEqual(snooze(at(10, 8), at(9, 21, 30)), [])
+    }
+
+    func testDaylightSavingKeepsWallClockTimes() {
+        // Tallinn moves from UTC+2 to UTC+3 on 29 March 2026.
+        let out = RenewalSchedule.dates(expiry: march(31, 14), now: march(20, 12), calendar: cal)
+        XCTAssertEqual(Array(text(out).prefix(3)), ["28 11:00", "29 11:00", "30 11:00"])
+        XCTAssertEqual(out[1].timeIntervalSince(out[0]), 23 * 3600)
+        let snoozed = RenewalSchedule.snoozeDate(expiry: march(31, 14), now: march(28, 23), calendar: cal)!
+        XCTAssertEqual(text([snoozed]), ["29 10:00"])
+    }
+
+    func testTimeZoneChangeMovesTheSlots() {
+        let expiry = at(10, 14)
+        let tokyo = calendar("Asia/Tokyo")
+        XCTAssertNotEqual(RenewalSchedule.dates(expiry: expiry, now: at(1, 12), calendar: tokyo),
+                          RenewalSchedule.dates(expiry: expiry, now: at(1, 12), calendar: cal))
+    }
+
+    func testSheetAtThreeDaysAndCardOnlyInTheWindow() {
+        let expiry = at(10, 14)
+        XCTAssertFalse(RenewalSchedule.promptDue(expiry: expiry, now: at(7, 13), snoozedUntil: nil))
+        XCTAssertTrue(RenewalSchedule.promptDue(expiry: expiry, now: at(7, 14), snoozedUntil: nil))
+        XCTAssertFalse(RenewalSchedule.promptDue(expiry: expiry, now: at(8, 12), snoozedUntil: at(8, 14)))
+        XCTAssertTrue(RenewalSchedule.promptDue(expiry: expiry, now: at(8, 14), snoozedUntil: at(8, 14)))
+        XCTAssertTrue(RenewalSchedule.promptDue(expiry: expiry, now: at(8, 1), snoozedUntil: at(8, 14)), "clock moved back")
+        XCTAssertFalse(RenewalSchedule.promptDue(expiry: nil, now: at(8, 14), snoozedUntil: nil))
+        XCTAssertTrue(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 10), snoozedUntil: nil, calendar: cal))
+        XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 9, 59), snoozedUntil: nil, calendar: cal))
+        XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 21), snoozedUntil: nil, calendar: cal))
+        XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 12), snoozedUntil: at(8, 14), calendar: cal))
+    }
+
+    func testNoReminderHasASound() {
+        let content = SigningNotifications.content(expiry: at(10, 14))
+        XCTAssertNil(content.sound)
+        XCTAssertEqual(content.interruptionLevel, .passive)
+        XCTAssertEqual(content.categoryIdentifier, "EXPIRY")
     }
 
     func testRenewURLUsesSideStoreScheme() {
         XCTAssertEqual(Renewal.url.scheme, "sidestore")
+    }
+}
+
+final class RenewalSchedulerTests: XCTestCase {
+    private let cal = calendar("Europe/Tallinn")
+    private let suite = "renewal-tests-" + UUID().uuidString
+    private let pending = FakeBackend()
+    private lazy var scheduler = RenewalScheduler(store: UserDefaults(suiteName: suite)!, backend: pending)
+
+    override func tearDown() { UserDefaults().removePersistentDomain(forName: suite) }
+
+    private func at(_ day: Int, _ hour: Int) -> Date {
+        cal.date(from: DateComponents(year: 2026, month: 6, day: day, hour: hour))!
+    }
+    private func refresh(_ expiry: Date?, _ now: Date, _ c: Calendar? = nil) async {
+        await scheduler.refresh(expiry: expiry, now: now, calendar: c ?? cal)
+    }
+    private func plan(_ expiry: Date, _ now: Date) -> [Date] {
+        RenewalSchedule.dates(expiry: expiry, now: now, calendar: cal)
+    }
+
+    func testSchedulesEverythingAheadAndIsStable() async {
+        await refresh(at(10, 14), at(1, 12))
+        XCTAssertEqual(pending.dates, plan(at(10, 14), at(1, 12)))
+        let ids = Set(pending.items.keys)
+        await refresh(at(10, 14), at(2, 12))
+        XCTAssertEqual(Set(pending.items.keys), ids)
+        XCTAssertEqual(pending.cancelled, 0)
+    }
+
+    func testRenewalCancelsEveryOldReminder() async {
+        await refresh(at(10, 14), at(8, 12))
+        let old = Set(pending.items.keys)
+        await refresh(at(17, 14), at(8, 13))
+        XCTAssertTrue(old.isDisjoint(with: pending.items.keys))
+        XCTAssertEqual(pending.dates, plan(at(17, 14), at(8, 13)))
+    }
+
+    func testSnoozeAddsOneReminderThreeHoursOnAndSurvivesRefresh() async {
+        await refresh(at(10, 14), at(8, 11))
+        await scheduler.snooze(expiry: at(10, 14), now: at(8, 12), calendar: cal)
+        XCTAssertTrue(pending.dates.contains(at(8, 15)))
+        await refresh(at(10, 14), at(8, 13))
+        XCTAssertTrue(pending.dates.contains(at(8, 15)))
+        await scheduler.snooze(expiry: at(10, 14), now: at(8, 13), calendar: cal)
+        XCTAssertTrue(pending.dates.contains(at(8, 16)))
+        XCTAssertFalse(pending.dates.contains(at(8, 15)), "snoozes do not pile up")
+    }
+
+    func testRenewalDropsAPendingSnooze() async {
+        await refresh(at(10, 14), at(8, 11))
+        await scheduler.snooze(expiry: at(10, 14), now: at(8, 12), calendar: cal)
+        await refresh(at(17, 14), at(8, 13))
+        XCTAssertEqual(pending.dates, plan(at(17, 14), at(8, 13)))
+    }
+
+    func testTimeZoneChangeReschedules() async {
+        await refresh(at(10, 14), at(1, 12))
+        let tokyo = calendar("Asia/Tokyo")
+        await refresh(at(10, 14), at(1, 12), tokyo)
+        XCTAssertEqual(pending.dates, RenewalSchedule.dates(expiry: at(10, 14), now: at(1, 12), calendar: tokyo))
+    }
+
+    func testDeliveredReminderIsNotCancelledByAnUnchangedRefresh() async {
+        await refresh(at(10, 14), at(8, 10))
+        await refresh(at(10, 14), at(8, 11))
+        XCTAssertTrue(pending.dates.contains(at(8, 11)))
+    }
+
+    func testReminderRemovedBySystemIsPutBack() async {
+        await refresh(at(10, 14), at(1, 12))
+        pending.items = [:]
+        await refresh(at(10, 14), at(1, 13))
+        XCTAssertEqual(pending.dates, plan(at(10, 14), at(1, 13)))
+    }
+
+    func testRefusalKeepsTheEarliest() async {
+        pending.limit = 2
+        await refresh(at(10, 14), at(1, 12))
+        XCTAssertEqual(pending.dates, Array(plan(at(10, 14), at(1, 12)).prefix(2)))
+    }
+
+    func testNoProfileMeansNoReminders() async {
+        await refresh(at(10, 14), at(1, 12))
+        await refresh(nil, at(1, 13))
+        XCTAssertTrue(pending.items.isEmpty)
     }
 }
 

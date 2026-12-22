@@ -62,5 +62,6 @@ struct SpikeWidgetBundle: WidgetBundle {
     var body: some Widget {
         SpikeStatusWidget()
         SpikeActivity()
+        RenewalCardActivity()
     }
 }

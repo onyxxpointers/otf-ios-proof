@@ -16,8 +16,8 @@ enum RingSync {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskID, using: .main) { task in
             guard let t = task as? BGAppRefreshTask else { return }
             schedule()
-            ExpiryNotifier.schedule()
             let work = Task { @MainActor in
+                await RenewalCenter.refresh()
                 await Commands.flush()
                 let ok = await sync()
                 t.setTaskCompleted(success: ok && !Task.isCancelled)

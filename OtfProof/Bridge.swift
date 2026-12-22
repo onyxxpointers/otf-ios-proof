@@ -56,7 +56,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     private var nativeInfo: [String: Any] {
-        let expiry: Any = ProvisionProfile.load()?.expiration.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
+        let expiry: Any = RenewalCenter.expiry().map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
         return ["profileExpiresAt": expiry, "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
     }
 
@@ -70,8 +70,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     func activated() {
         grabCode()
         openPending()
-        ExpiryNotifier.schedule()
-        ExpiryNotifier.openIfRequested()
+        Task {
+            await RenewalPromptModel.shared.update()
+        }
         unlockIfLocked()
         syncAll(urgent: true)
     }
@@ -218,13 +219,18 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         UNUserNotificationCenter.current().add(req)
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
+        // While the app is open the sheet covers renewal; the reminder only goes to the list.
+        n.request.content.categoryIdentifier == Renewal.category ? [.list] : [.banner, .sound]
+    }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         // The system keeps the app running until this returns, so the send happens here.
         if r.notification.request.content.categoryIdentifier == Renewal.category {
-            if r.actionIdentifier == Renewal.action || r.actionIdentifier == UNNotificationDefaultActionIdentifier {
-                await ExpiryNotifier.renew()
+            switch r.actionIdentifier {
+            case Renewal.renewAction, UNNotificationDefaultActionIdentifier: await RenewalCenter.requestRenew()
+            // Swiping it away is not the end of the reminders either.
+            default: await RenewalCenter.snooze()
             }
             return
         }

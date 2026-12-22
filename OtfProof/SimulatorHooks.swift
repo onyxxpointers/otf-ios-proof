@@ -8,8 +8,15 @@ enum SimulatorHooks {
     @MainActor static var holdsSync = ProcessInfo.processInfo.environment["OTF_SKIP_HEALTH"] == "1"
         || ProcessInfo.processInfo.environment["OTF_RING_TEST"] == "1"
 
+    @MainActor
     static func run() {
         let env = ProcessInfo.processInfo.environment
+        // A test-provided expiry, or none.
+        let expiry = env["OTF_TEST_EXPIRY_HOURS"].flatMap(Double.init).map { Date().addingTimeInterval($0 * 3600) }
+        RenewalCenter.expiry = { expiry }
+        if env["OTF_TEST_RESET_REMINDERS"] == "1" {
+            UserDefaults.standard.removeObject(forKey: RenewalCenter.snoozeKey)
+        }
         if let code = env["OTF_TEST_SYNC_CODE"] { SyncCode.store(code) }
         if env["OTF_RUN_INTENTS"] == "1" {
             Task {

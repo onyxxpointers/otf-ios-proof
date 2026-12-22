@@ -13,7 +13,8 @@ targets:
     platform: iOS
     sources:
       - OtfProof
-      - Shared
+      - path: Shared
+        excludes: ["Signing/RenewalCardWidget.swift"]
       - path: OtfProofWidget/Shared.swift
     info:
       path: OtfProof/Info.plist
@@ -44,7 +45,9 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     sources:
       - path: Shared
-        excludes: ["MachOEntitlements.swift"]
+        excludes: ["MachOEntitlements.swift", "Signing"]
+      - path: Shared/Signing/RenewalActivity.swift
+      - path: Shared/Signing/RenewalCardWidget.swift
       - path: OtfProofWidget/Shared.swift
       - path: OtfProofWidget/LiveActivity.swift
       - path: OtfProofWidget/ControlsWidget.swift
@@ -57,7 +60,8 @@ targets:
     platform: iOS
     sources:
       - OtfProofUnitTests
-      - Shared
+      - path: Shared
+        excludes: ["Signing/RenewalActivity.swift", "Signing/RenewalCardWidget.swift", "Signing/RenewalCenter.swift"]
       - OtfProof/Core
     settings:
       base:
@@ -86,6 +90,8 @@ targets:
       - path: Shared/AppGroup.swift
       - path: Shared/ProvisionProfile.swift
       - path: Shared/MachOEntitlements.swift
+      - path: Shared/Signing
+        excludes: ["RenewalCardWidget.swift"]
     info:
       path: OtfSpike/Info.plist
       properties:
@@ -99,6 +105,17 @@ targets:
         CODE_SIGN_ENTITLEMENTS: OtfSpike/OtfSpike.entitlements
     dependencies:
       - target: OtfSpikeWidget
+  OtfSpikeTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - OtfSpikeTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.spike.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+    dependencies:
+      - target: OtfSpike
   OtfSpikeWidget:
     type: app-extension
     platform: iOS
@@ -110,6 +127,8 @@ targets:
     sources:
       - OtfSpikeWidget
       - path: OtfSpike/SpikeShared.swift
+      - path: Shared/Signing/RenewalActivity.swift
+      - path: Shared/Signing/RenewalCardWidget.swift
       - path: Shared/AppGroup.swift
       - path: Shared/ProvisionProfile.swift
     settings:
@@ -133,3 +152,5 @@ schemes:
     build:
       targets:
         OtfSpike: all
+    test:
+      targets: [OtfSpikeTests]

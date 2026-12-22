@@ -38,6 +38,8 @@ enum LiveTimer {
     }
 
     static func start(name: String) async {
+        // The timer takes priority over the renewal card.
+        for card in Activity<RenewalAttrs>.activities { await card.end(nil, dismissalPolicy: .immediate) }
         WidgetState.set("timerTitle", name)
         SharedStore.setRestEndsAt(nil)
         var t = TimerState()

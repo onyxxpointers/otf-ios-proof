@@ -26,6 +26,7 @@ jobs:
             OtfProofUnitTests
             OtfSpike
             OtfSpikeWidget
+            OtfSpikeTests
             Shared
       - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
       - name: unit tests
@@ -35,7 +36,7 @@ jobs:
             -derivedDataPath build -resultBundlePath Unit.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: executed test count
         if: always()
-        run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 38
+        run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 52
 
   ui:
     runs-on: macos-15
@@ -52,6 +53,7 @@ jobs:
             OtfProofUnitTests
             OtfSpike
             OtfSpikeWidget
+            OtfSpikeTests
             Shared
       - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
       - name: simulator-only Info.plist keys
@@ -77,18 +79,57 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
       - name: executed test count
         if: always()
-        run: ci/test_count.py UI.xcresult "$GITHUB_STEP_SUMMARY" 2
+        run: ci/test_count.py UI.xcresult "$GITHUB_STEP_SUMMARY" 3
       - name: collect evidence
         if: always()
         run: |
           mkdir -p evidence
           cp stub.log evidence/ 2>/dev/null || true
           xcrun xcresulttool export attachments --path UI.xcresult --output-path evidence || true
-          xcrun simctl spawn "$UDID" log show --last 15m --predicate 'subsystem == "app.otf.proof"' > evidence/app.log 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 15m --info --predicate 'subsystem == "app.otf.proof" OR (process == "OtfProof" AND eventMessage CONTAINS[c] "health")' > evidence/app.log 2>/dev/null || true
+          tail -n 60 evidence/app.log | cut -c1-300 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ui-test-evidence
+          path: evidence/
+
+  ui-renewal-card:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            ci
+            OtfProof
+            OtfProofWidget
+            OtfProofTests
+            OtfProofUnitTests
+            OtfSpike
+            OtfSpikeWidget
+            OtfSpikeTests
+            Shared
+      - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
+      - name: renewal card UI tests
+        run: |
+          udid=$(ci/pick_sim.sh)
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcodebuild test -project OtfProof.xcodeproj -scheme OtfSpike -destination "id=$udid" \
+            -derivedDataPath build -resultBundlePath Spike.xcresult -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+      - name: executed test count
+        if: always()
+        run: ci/test_count.py Spike.xcresult "$GITHUB_STEP_SUMMARY" 2
+      - name: collect evidence
+        if: always()
+        run: mkdir -p evidence && xcrun xcresulttool export attachments --path Spike.xcresult --output-path evidence || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renewal-card-evidence
           path: evidence/
 
   ipa-main:
@@ -106,6 +147,7 @@ jobs:
             OtfProofUnitTests
             OtfSpike
             OtfSpikeWidget
+            OtfSpikeTests
             Shared
       - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
       - run: ci/package_ipa.sh OtfProof OtfProof.ipa
@@ -130,6 +172,7 @@ jobs:
             OtfProofUnitTests
             OtfSpike
             OtfSpikeWidget
+            OtfSpikeTests
             Shared
       - run: sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
       - run: ci/package_ipa.sh OtfSpike OtfSpike.ipa

@@ -2,16 +2,19 @@ import SwiftUI
 import HealthKit
 import ActivityKit
 import WidgetKit
+import UserNotifications
 
 @main
 struct SpikeApp: App {
-    var body: some Scene { WindowGroup { SpikeView() } }
+    init() { RenewalCenter.install() }
+    var body: some Scene { WindowGroup { SpikeView().onOpenURL { RenewalCenter.handle($0) } } }
 }
 
 struct SpikeView: View {
     @State private var steps = "not read yet"
     @State private var activity = "not started"
     @State private var taps = 0
+    @State private var card = "not shown"
 
     private func describe(_ dict: [String: Any]?) -> [String] {
         guard let dict else { return ["none found"] }
@@ -38,6 +41,10 @@ struct SpikeView: View {
                 Text("Steps today: \(steps)")
                 Button("Read steps") { Task { await readSteps() } }
             }
+            Section("Renewal card (silent)") {
+                Button("Show renewal card") { showCard() }
+                Text("Card: \(card)").accessibilityIdentifier("card-status")
+            }
             Section("Widget and Live Activity") {
                 Text("Live Activity: \(activity)")
                 Text("Button taps seen by app: \(taps)")
@@ -51,6 +58,15 @@ struct SpikeView: View {
             taps = Spike.defaults?.integer(forKey: "taps") ?? 0
             WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+
+    private func showCard() {
+        // Without a profile (simulator) the card shows a sample date.
+        let deadline = RenewalCenter.expiry() ?? Date().addingTimeInterval(3 * 86400)
+        // For the silent reminder that Snooze leaves behind.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        RenewalCenter.showCard(.init(state: .init(deadline: deadline), staleDate: nil, relevanceScore: 0))
+        card = Activity<RenewalAttrs>.activities.isEmpty ? "could not start" : "shown"
     }
 
     private func start() {
