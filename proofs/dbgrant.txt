@@ -1,5 +1,0 @@
-warm=1/2
-source=2
-syncid=1
-grants=0
-grants2=301

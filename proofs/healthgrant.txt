@@ -1,8 +1,0 @@
-An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=1):
-Simulator device failed to complete the requested operation.
-Operation not permitted
-Underlying error (domain=NSPOSIXErrorDomain, code=1):
-	Failed to set access
-	Operation not permitted
-health-grant-exit=1
-simtcc=/Users/runner/Library/Developer/CoreSimulator/Devices/8D480244-9FA9-4171-AC1D-AF5BB496C7F2/data/Library/TCC/TCC.db
