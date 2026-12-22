@@ -8,75 +8,20 @@ struct TimerAttrs: ActivityAttributes {
         var startedAt: Date
         var restEndsAt: Date?
         var paused: Bool
+        var pausedElapsed: TimeInterval = 0
     }
     var taskName: String
 }
 
 enum SharedStore {
-    static let suite = UserDefaults(suiteName: "group.otf.proof")
+    static var suite: UserDefaults? { OtfGroup.defaults }
     static func restEndsAt() -> Date? {
         guard let t = suite?.double(forKey: "restEndsAt"), t > 0 else { return nil }
         return Date(timeIntervalSince1970: t)
     }
-    static func setRestEndsAt(_ d: Date?) {
-        if let d { suite?.set(d.timeIntervalSince1970, forKey: "restEndsAt") } else { suite?.set(0, forKey: "restEndsAt") }
-    }
-    static func taskName() -> String { suite?.string(forKey: "taskName") ?? "Training (football or gym)" }
-    static func setTaskName(_ s: String) { suite?.set(s, forKey: "taskName") }
-    static func startedAt() -> Date {
-        let t = suite?.double(forKey: "startedAt") ?? 0
-        return t > 0 ? Date(timeIntervalSince1970: t) : Date()
-    }
-    static func setStartedAt(_ d: Date) { suite?.set(d.timeIntervalSince1970, forKey: "startedAt") }
-}
-
-enum LiveTimer {
-        static func start(name: String) {
-        SharedStore.setTaskName(name)
-        SharedStore.setStartedAt(Date())
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        if Activity<TimerAttrs>.activities.isEmpty {
-            let attrs = TimerAttrs(taskName: name)
-            let state = TimerAttrs.ContentState(startedAt: Date(), restEndsAt: nil, paused: false)
-            try? Activity<TimerAttrs>.request(attributes: attrs, content: .init(state: state, staleDate: nil), pushType: nil)
-        }
-    }
-        static func update(rest: Date?, paused: Bool = false) {
-        SharedStore.setRestEndsAt(rest)
-        let state = TimerAttrs.ContentState(startedAt: SharedStore.startedAt(), restEndsAt: rest, paused: paused)
-        Task {
-            for a in Activity<TimerAttrs>.activities { await a.update(.init(state: state, staleDate: nil)) }
-        }
-    }
-        static func stop() {
-        SharedStore.setRestEndsAt(nil)
-        let state = TimerAttrs.ContentState(startedAt: SharedStore.startedAt(), restEndsAt: nil, paused: true)
-        Task {
-            for a in Activity<TimerAttrs>.activities { await a.end(.init(state: state, staleDate: nil), dismissalPolicy: .immediate) }
-        }
-    }
-}
-
-struct RestPlus15: AppIntent {
-    static var title: LocalizedStringResource = "Plus 15 seconds"
-    static var description: IntentDescription = "Adds 15 seconds to the rest timer"
-    static var openAppWhenRun: Bool = false
-    func perform() async throws -> some IntentResult {
-        let cur = SharedStore.restEndsAt() ?? Date()
-        await LiveTimer.update(rest: cur.addingTimeInterval(15))
-        return .result()
-    }
-}
-
-struct RestMinus15: AppIntent {
-    static var title: LocalizedStringResource = "Minus 15 seconds"
-    static var description: IntentDescription = "Removes 15 seconds from the rest timer"
-    static var openAppWhenRun: Bool = false
-    func perform() async throws -> some IntentResult {
-        let cur = SharedStore.restEndsAt() ?? Date()
-        await LiveTimer.update(rest: max(Date(), cur.addingTimeInterval(-15)))
-        return .result()
-    }
+    static func setRestEndsAt(_ d: Date?) { suite?.set(d?.timeIntervalSince1970 ?? 0, forKey: "restEndsAt") }
+    static func taskName() -> String { suite?.string(forKey: "timerTitle") ?? "Training (football or gym)" }
+    static func timer() -> TimerState { TimerState.load(suite) }
 }
 
 enum WidgetState {
@@ -84,46 +29,148 @@ enum WidgetState {
     static func set(_ key: String, _ v: Any?) { if let v { d?.set(v, forKey: key) } else { d?.removeObject(forKey: key) } }
     static func str(_ key: String) -> String { d?.string(forKey: key) ?? "" }
     static func num(_ key: String) -> Double { d?.double(forKey: key) ?? 0 }
-    static func bool(_ key: String) -> Bool { d?.bool(forKey: key) ?? false }
-    static func pend(_ cmd: String) { set("pendingCmd", cmd) }
 }
 
-struct PauseTimer: AppIntent {
+enum LiveTimer {
+    static func contentState(_ t: TimerState, now: Date = Date()) -> TimerAttrs.ContentState {
+        let rest = SharedStore.restEndsAt().flatMap { $0 > now ? $0 : nil }
+        return TimerAttrs.ContentState(startedAt: t.effectiveStart, restEndsAt: rest, paused: t.paused, pausedElapsed: t.elapsed(at: now))
+    }
+
+    static func start(name: String) async {
+        WidgetState.set("timerTitle", name)
+        SharedStore.setRestEndsAt(nil)
+        var t = TimerState()
+        t.start(at: Date())
+        t.save(SharedStore.suite)
+        WidgetCenter.shared.reloadAllTimelines()
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        if Activity<TimerAttrs>.activities.isEmpty {
+            _ = try? Activity<TimerAttrs>.request(attributes: TimerAttrs(taskName: name), content: .init(state: contentState(t), staleDate: nil), pushType: nil)
+        } else {
+            await refresh()
+        }
+    }
+
+    static func setRest(_ rest: Date?) async {
+        SharedStore.setRestEndsAt(rest)
+        await refresh()
+    }
+
+    static func refresh() async {
+        let content = ActivityContent(state: contentState(SharedStore.timer()), staleDate: nil)
+        for a in Activity<TimerAttrs>.activities { await a.update(content) }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Applies a change to the stored timer and shows it. Returns false if it did not apply.
+    @discardableResult
+    static func change(_ body: (inout TimerState) -> Bool) async -> Bool {
+        var t = SharedStore.timer()
+        guard body(&t) else { return false }
+        t.save(SharedStore.suite)
+        await refresh()
+        return true
+    }
+
+    static func stop() async {
+        var t = SharedStore.timer()
+        let final = contentState(t)
+        _ = t.stop()
+        t.save(SharedStore.suite)
+        SharedStore.setRestEndsAt(nil)
+        for a in Activity<TimerAttrs>.activities { await a.end(.init(state: final, staleDate: nil), dismissalPolicy: .immediate) }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+/// Commands tapped outside the web app: persisted first, then sent.
+enum Commands {
+    /// The app listens for this and tells the web view to pull.
+    static let changed = Notification.Name("otfCommandsChanged")
+
+    static let queue = CommandQueue(directory: (OtfGroup.container
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+        .appendingPathComponent("queue", isDirectory: true))
+
+    static let sender = CommandSender(queue: queue, base: Backend.baseURL, code: { SyncCode.read() }, transport: { try await Backend.send($0) })
+
+    static func issue(_ kind: OtfCommand.Kind) async {
+        queue.append(OtfCommand(kind))
+        await flush()
+    }
+
+    static func flush() async {
+        await sender.flush()
+        await MainActor.run { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+}
+
+// The intents below conform to LiveActivityIntent so that the system performs them in the
+// app's process: the Live Activity can be updated at once and the sync code stays in the app.
+
+struct RestPlus15: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Plus 15 seconds"
+    static var description: IntentDescription = "Adds 15 seconds to the rest timer"
+    func perform() async throws -> some IntentResult {
+        await LiveTimer.setRest((SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
+        return .result()
+    }
+}
+
+struct RestMinus15: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Minus 15 seconds"
+    static var description: IntentDescription = "Removes 15 seconds from the rest timer"
+    func perform() async throws -> some IntentResult {
+        await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
+        return .result()
+    }
+}
+
+struct PauseTimer: LiveActivityIntent {
     static var title: LocalizedStringResource = "Pause timer"
-    static var openAppWhenRun: Bool = false
     func perform() async throws -> some IntentResult {
-        WidgetState.set("timerPausedAt", Date().timeIntervalSince1970)
-        WidgetState.pend("pausetimer")
-        await LiveTimer.update(rest: SharedStore.restEndsAt(), paused: true)
+        if await LiveTimer.change({ $0.pause(at: Date()) }) { await Commands.issue(.timerPause) }
         return .result()
     }
 }
 
-struct StopTimer: AppIntent {
+struct ResumeTimer: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Resume timer"
+    func perform() async throws -> some IntentResult {
+        if await LiveTimer.change({ $0.resume(at: Date()) }) { await Commands.issue(.timerResume) }
+        return .result()
+    }
+}
+
+struct StopTimer: LiveActivityIntent {
     static var title: LocalizedStringResource = "Stop and log"
-    static var openAppWhenRun: Bool = false
     func perform() async throws -> some IntentResult {
-        WidgetState.pend("stoptimer")
+        let wasRunning = SharedStore.timer().running
         await LiveTimer.stop()
+        if wasRunning { await Commands.issue(.timerStop) }
         return .result()
     }
 }
 
-struct LogGlass: AppIntent {
+struct LogGlass: LiveActivityIntent {
     static var title: LocalizedStringResource = "Log a glass"
-    static var openAppWhenRun: Bool = false
     func perform() async throws -> some IntentResult {
         WidgetState.set("waterMl", WidgetState.num("waterMl") + 250)
-        WidgetState.pend("logwater")
+        WidgetCenter.shared.reloadAllTimelines()
+        await Commands.issue(.logWater)
         return .result()
     }
 }
 
-struct MarkDone: AppIntent {
+struct MarkDone: LiveActivityIntent {
     static var title: LocalizedStringResource = "Mark done"
-    static var openAppWhenRun: Bool = false
     func perform() async throws -> some IntentResult {
-        WidgetState.pend("donetask")
+        // Clear the line first so a second tap cannot complete a second task.
+        guard !WidgetState.str("topMit").isEmpty else { return .result() }
+        WidgetState.set("topMit", "")
+        WidgetCenter.shared.reloadAllTimelines()
+        await Commands.issue(.markDone)
         return .result()
     }
 }
@@ -132,8 +179,8 @@ struct FileMoney: AppIntent {
     static var title: LocalizedStringResource = "File it"
     static var openAppWhenRun: Bool = true
     func perform() async throws -> some IntentResult {
-        WidgetState.pend("file")
+        WidgetState.set("pendingOpen", "file")
+        await MainActor.run { NotificationCenter.default.post(name: Commands.changed, object: nil) }
         return .result()
     }
 }
-

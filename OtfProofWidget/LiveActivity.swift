@@ -2,24 +2,53 @@ import WidgetKit
 import SwiftUI
 import ActivityKit
 
+func otfClock(_ seconds: TimeInterval) -> String {
+    let s = Int(seconds)
+    return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+}
+
+struct TimerText: View {
+    let state: TimerAttrs.ContentState
+    var body: some View {
+        if let rest = state.restEndsAt, rest > Date() {
+            Text(timerInterval: Date()...rest, countsDown: true)
+        } else if state.paused {
+            Text(otfClock(state.pausedElapsed))
+        } else {
+            Text(state.startedAt, style: .timer)
+        }
+    }
+}
+
+struct TimerButtons: View {
+    let state: TimerAttrs.ContentState
+    var body: some View {
+        HStack(spacing: 10) {
+            if state.restEndsAt != nil {
+                Button(intent: RestMinus15()) { Image(systemName: "minus.circle.fill") }
+                Button(intent: RestPlus15()) { Image(systemName: "plus.circle.fill") }
+            }
+            if state.paused {
+                Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill") }
+            } else {
+                Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill") }
+            }
+            Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill") }
+        }
+        .font(.title2)
+    }
+}
+
 struct LiveActivityView: View {
     let context: ActivityViewContext<TimerAttrs>
     var body: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(context.attributes.taskName).font(.caption).bold()
-                if let rest = context.state.restEndsAt {
-                    Text(timerInterval: Date()...rest, countsDown: true).font(.title3).monospacedDigit().bold()
-                } else {
-                    Text(context.state.startedAt, style: .timer).font(.title3).monospacedDigit()
-                }
+                Text(context.attributes.taskName).font(.caption).bold().lineLimit(1)
+                TimerText(state: context.state).font(.title3).monospacedDigit().bold()
             }
-            Button(intent: RestMinus15()) {
-                Image(systemName: "minus.15.circle.fill").font(.title2)
-            }
-            Button(intent: RestPlus15()) {
-                Image(systemName: "plus.15.circle.fill").font(.title2)
-            }
+            Spacer()
+            TimerButtons(state: context.state)
         }
         .padding(.horizontal, 6)
     }
@@ -29,29 +58,26 @@ struct OtfLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttrs.self) { context in
             LiveActivityView(context: context)
+                .foregroundStyle(.white)
                 .padding(12)
                 .background(Color.black.opacity(0.9))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.taskName).font(.caption)
+                    Text(context.attributes.taskName).font(.caption).lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    HStack {
-                        Button(intent: RestMinus15()) { Image(systemName: "minus.15.circle.fill") }
-                        Button(intent: RestPlus15()) { Image(systemName: "plus.15.circle.fill") }
-                    }
+                    TimerText(state: context.state).font(.caption).monospacedDigit()
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    TimerButtons(state: context.state)
                 }
             } compactLeading: {
                 Text("OTF").font(.caption2)
             } compactTrailing: {
-                if let rest = context.state.restEndsAt {
-                    Text(timerInterval: Date()...rest, countsDown: true).font(.caption2).monospacedDigit()
-                } else {
-                    Text(context.state.startedAt, style: .timer).font(.caption2).monospacedDigit()
-                }
+                TimerText(state: context.state).font(.caption2).monospacedDigit()
             } minimal: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.paused ? "pause" : "timer")
             }
         }
     }

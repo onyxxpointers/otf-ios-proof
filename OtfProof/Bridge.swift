@@ -1,0 +1,229 @@
+import Foundation
+import WebKit
+import UserNotifications
+import WidgetKit
+
+@MainActor
+final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUserNotificationCenterDelegate {
+    static let shared = Bridge()
+
+    static var startURL: URL {
+        #if targetEnvironment(simulator)
+        // Simulator builds load the local stub, never the live dashboard.
+        return URL(string: ProcessInfo.processInfo.environment["OTF_WEB_URL"] ?? "http://127.0.0.1:8787/")!
+        #else
+        return URL(string: "https://otf-9q0.pages.dev/")!
+        #endif
+    }
+
+    let policy = BridgePolicy(url: Bridge.startURL)
+    private var web: WKWebView?
+    private var loaded = false
+    private var observer: NSObjectProtocol?
+
+    override init() {
+        super.init()
+        observer = NotificationCenter.default.addObserver(forName: Commands.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.commandsChanged() }
+        }
+    }
+
+    func makeWebView() -> WKWebView {
+        if let web { return web }
+        let cfg = WKWebViewConfiguration()
+        cfg.userContentController.add(self, name: "otfNative")
+        cfg.userContentController.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let w = WKWebView(frame: .zero, configuration: cfg)
+        w.navigationDelegate = self
+        web = w
+        w.load(URLRequest(url: Bridge.startURL))
+        return w
+    }
+
+    /// JavaScript only ever runs in the dashboard's own page.
+    private func evaluate(_ js: String, _ result: (@MainActor (Any?) -> Void)? = nil) {
+        guard let web, loaded, policy.allows(web.url) else { return }
+        web.evaluateJavaScript(js) { value, _ in
+            MainActor.assumeIsolated { result?(value) }
+        }
+    }
+
+    private func literal(_ value: Any) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]),
+              let s = String(data: data, encoding: .utf8) else { return "null" }
+        return s
+    }
+
+    private var nativeInfo: [String: Any] {
+        let expiry: Any = ProvisionProfile.load()?.expiration.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
+        return ["profileExpiresAt": expiry, "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
+    }
+
+    private func infoScript() -> String {
+        let port = policy.port == 0 ? "" : ":\(policy.port)"
+        return "if (location.origin === \(literal("\(policy.scheme)://\(policy.host)\(port)"))) window.otfNativeInfo = \(literal(nativeInfo));"
+    }
+
+    // MARK: lifecycle
+
+    func activated() {
+        grabCode()
+        openPending()
+        ExpiryNotifier.schedule()
+        unlockIfLocked()
+        syncAll()
+    }
+
+    /// Retries queued commands and syncs Health; both work without the page.
+    private func syncAll() {
+        Task {
+            await Commands.flush()
+            _ = await RingSync.sync()
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        loaded = true
+        grabCode()
+        openPending()
+        commandsChanged()
+        unlockIfLocked()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loaded = false
+        webView.reload()
+    }
+
+    private func commandsChanged() {
+        openPending()
+        evaluate("window.otfNativeCmds && window.otfNativeCmds()")
+    }
+
+    private func openPending() {
+        guard loaded, WidgetState.str("pendingOpen") == "file" else { return }
+        WidgetState.set("pendingOpen", nil)
+        // Navigation, not a command: falls back to the deep link until the page offers a hook.
+        evaluate("window.otfNativeOpen ? window.otfNativeOpen('file') : (window.location.href='./?action=file')")
+    }
+
+    private func grabCode() {
+        SyncCode.migrate(from: OtfGroup.defaults)
+        evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { [self] value in
+            guard let code = value as? String, !code.isEmpty else { return }
+            SyncCode.store(code)
+            syncAll()
+        }
+    }
+
+    private func unlockIfLocked() {
+        evaluate("typeof window.otfNativeUnlock === 'function'") { [weak self] value in
+            if value as? Bool == true { self?.unlock() }
+        }
+    }
+
+    private func unlock() {
+        OtfFace.attemptUnlock { [weak self] passcode in
+            guard let self else { return }
+            self.evaluate("window.otfNativeUnlock && window.otfNativeUnlock(\(self.literal(passcode)))")
+        }
+    }
+
+    // MARK: messages from the page
+
+    func userContentController(_ uc: WKUserContentController, didReceive m: WKScriptMessage) {
+        let origin = m.frameInfo.securityOrigin
+        guard policy.allowsMessage(isMainFrame: m.frameInfo.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port),
+              let dict = m.body as? [String: Any], let cmd = dict["cmd"] as? String else { return }
+        loaded = true
+        switch cmd {
+        case "timerStart":
+            let title = dict["title"] as? String ?? "Training (football or gym)"
+            Task { await LiveTimer.start(name: title) }
+        case "timerStop":
+            Task { await LiveTimer.stop() }
+        case "timerPause":
+            Task { await LiveTimer.change { $0.pause(at: Date()) } }
+        case "timerResume":
+            Task { await LiveTimer.change { $0.resume(at: Date()) } }
+        case "waterLog":
+            WidgetState.set("waterMl", (dict["ml"] as? Double) ?? 0)
+            WidgetCenter.shared.reloadAllTimelines()
+        case "taskDone":
+            WidgetState.set("topMit", (dict["next"] as? String) ?? "")
+            WidgetCenter.shared.reloadAllTimelines()
+        case "moneyLine":
+            WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")
+            WidgetCenter.shared.reloadAllTimelines()
+        case "restStart":
+            let secs = (dict["secs"] as? Double) ?? 90
+            Task { await LiveTimer.setRest(Date().addingTimeInterval(secs)) }
+            scheduleRestNotification(in: secs)
+        case "restAdjust":
+            adjustRest((dict["d"] as? Double) ?? 15)
+        case "moneyMoved":
+            scheduleMoneyNotification(line: dict["line"] as? String ?? "Money moved")
+        case "storePasscode":
+            if let p = dict["pw"] as? String, !p.isEmpty {
+                OtfFace.savePasscode(p)
+                evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { value in
+                    if let code = value as? String { SyncCode.store(code) }
+                    OtfFace.markInstall()
+                }
+            }
+        case "faceNow":
+            unlock()
+        case "profileInfo":
+            evaluate("window.otfNativeProfile && window.otfNativeProfile(\(literal(nativeInfo)))")
+        default: break
+        }
+    }
+
+    private func adjustRest(_ delta: Double) {
+        Task { await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(delta))) }
+    }
+
+    // MARK: notifications
+
+    private func scheduleRestNotification(in secs: Double) {
+        let c = UNMutableNotificationContent()
+        c.title = "Resting"
+        c.body = "Tap the buttons right here, no app needed."
+        c.categoryIdentifier = "REST"
+        c.sound = .default
+        let req = UNNotificationRequest(identifier: "rest-\(Int(Date().timeIntervalSince1970))", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, secs), repeats: false))
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    private func scheduleMoneyNotification(line: String) {
+        let c = UNMutableNotificationContent()
+        c.title = "Money moved"
+        c.body = line
+        c.categoryIdentifier = "MONEY"
+        c.sound = .default
+        let req = UNNotificationRequest(identifier: "money-\(Int(Date().timeIntervalSince1970))", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false))
+        UNUserNotificationCenter.current().add(req)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .sound] }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        // The system keeps the app running until this returns, so the send happens here.
+        switch r.actionIdentifier {
+        case "PLUS15": await LiveTimer.setRest((SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
+        case "MINUS15": await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
+        case "FILE":
+            WidgetState.set("pendingOpen", "file")
+            await MainActor.run { self.openPending() }
+        case "STOPTIMER":
+            await LiveTimer.stop()
+            await Commands.issue(.timerStop)
+        case "PAUSETIMER":
+            await LiveTimer.change { $0.pause(at: Date()) }
+            await Commands.issue(.timerPause)
+        case "LOGWATER": _ = try? await LogGlass().perform()
+        case "DONETASK": await Commands.issue(.markDone)
+        default: break
+        }
+    }
+}

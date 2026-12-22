@@ -13,6 +13,7 @@ targets:
     platform: iOS
     sources:
       - OtfProof
+      - Shared
       - path: OtfProofWidget/Shared.swift
     info:
       path: OtfProof/Info.plist
@@ -42,27 +43,79 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     sources:
+      - path: Shared
+        excludes: ["MachOEntitlements.swift"]
       - path: OtfProofWidget/Shared.swift
       - path: OtfProofWidget/LiveActivity.swift
       - path: OtfProofWidget/ControlsWidget.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.widget
-    entitlements:
-      path: OtfProofWidget/OtfProofWidget.entitlements
-      properties:
-        com.apple.security.application-groups: ["group.otf.proof"]
+        CODE_SIGN_ENTITLEMENTS: OtfProofWidget/OtfProofWidget.entitlements
+  OtfProofUnitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - OtfProofUnitTests
+      - Shared
+      - OtfProof/Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.unittests
+        GENERATE_INFOPLIST_FILE: "YES"
   OtfProofTests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - OtfProofTests
-      - path: OtfProofWidget/Shared.swift
+    info:
+      path: OtfProofTests/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
     settings:
       base:
-        GENERATE_INFOPLIST_FILE: "YES"
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.uitests
     dependencies:
       - target: OtfProof
+  OtfSpike:
+    type: application
+    platform: iOS
+    sources:
+      - OtfSpike
+      - path: Shared/AppGroup.swift
+      - path: Shared/ProvisionProfile.swift
+      - path: Shared/MachOEntitlements.swift
+    info:
+      path: OtfSpike/Info.plist
+      properties:
+        CFBundleDisplayName: OTF Spike
+        NSSupportsLiveActivities: YES
+        UILaunchScreen: {}
+        NSHealthShareUsageDescription: "Signing test: reads today's step count and shows it on screen only."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.spike
+        CODE_SIGN_ENTITLEMENTS: OtfSpike/OtfSpike.entitlements
+    dependencies:
+      - target: OtfSpikeWidget
+  OtfSpikeWidget:
+    type: app-extension
+    platform: iOS
+    info:
+      path: OtfSpikeWidget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    sources:
+      - OtfSpikeWidget
+      - path: OtfSpike/SpikeShared.swift
+      - path: Shared/AppGroup.swift
+      - path: Shared/ProvisionProfile.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.spike.widget
+        CODE_SIGN_ENTITLEMENTS: OtfSpikeWidget/Widget.entitlements
 schemes:
   OtfProof:
     build:
@@ -70,3 +123,13 @@ schemes:
         OtfProof: all
     test:
       targets: [OtfProofTests]
+  OtfProofUnit:
+    build:
+      targets:
+        OtfProofUnitTests: [test]
+    test:
+      targets: [OtfProofUnitTests]
+  OtfSpike:
+    build:
+      targets:
+        OtfSpike: all

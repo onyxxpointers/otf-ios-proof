@@ -1,11 +1,13 @@
 import Foundation
 import LocalAuthentication
 import Security
+import UIKit
 
+@MainActor
 enum OtfFace {
     static let service = "app.otf.proof.passcode"
     static let account = "owner"
-    static var tried = false
+    static var gate = AuthGate()
 
     static func savePasscode(_ p: String) {
         let data = Data(p.utf8)
@@ -25,25 +27,22 @@ enum OtfFace {
     }
 
     static func markInstall() {
-        guard let code = RingSync.group?.string(forKey: "otfCode"), !code.isEmpty, let u = URL(string: RingSync.syncURL + "/installmark") else { return }
-        var req = URLRequest(url: u)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "build": (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"])
-        URLSession.shared.dataTask(with: req).resume()
+        guard let code = SyncCode.read(),
+              let body = try? JSONSerialization.data(withJSONObject: ["code": code, "build": (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1"]),
+              let req = Backend.request("/installmark", code: code, body: body) else { return }
+        Task { _ = try? await Backend.send(req) }
     }
 
-    static func attemptUnlock() {
-        guard !tried, let p = readPasscode() else { return }
+    /// `unlock` receives the passcode after a successful match.
+    static func attemptUnlock(_ unlock: @escaping @MainActor (String) -> Void) {
+        guard UIApplication.shared.applicationState == .active, let p = readPasscode() else { return }
         let ctx = LAContext()
         var err: NSError?
-        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) else { return }
-        tried = true
+        guard ctx.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err), gate.begin() else { return }
         ctx.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Unlock your OTF dash") { ok, _ in
-            guard ok else { tried = false; return }
-            let esc = p.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            DispatchQueue.main.async {
-                BridgeHolder.shared.bridge.web?.evaluateJavaScript("window.otfNativeUnlock && window.otfNativeUnlock(\"" + esc + "\")", completionHandler: nil)
+            Task { @MainActor in
+                gate.finish()
+                if ok { unlock(p) }
             }
         }
     }

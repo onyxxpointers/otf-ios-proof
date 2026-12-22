@@ -10,27 +10,36 @@ struct ControlsProvider: TimelineProvider {
     func placeholder(in context: Context) -> ControlsEntry { ControlsEntry(date: Date()) }
     func getSnapshot(in context: Context, completion: @escaping (ControlsEntry) -> Void) { completion(ControlsEntry(date: Date())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<ControlsEntry>) -> Void) {
-        let entries = [ControlsEntry(date: Date())]
-        completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(10))))
+        // State changes reload the timeline explicitly; the only timed change is the rest ending.
+        var entries = [ControlsEntry(date: Date())]
+        if let rest = SharedStore.restEndsAt(), rest > Date() { entries.append(ControlsEntry(date: rest)) }
+        completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(1800))))
     }
 }
 
 struct ControlsWidgetView: View {
     let entry: ControlsEntry
     var body: some View {
+        let timer = SharedStore.timer()
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("OTF controls").font(.caption).bold()
                 Spacer()
-                if WidgetState.bool("timerRunning") {
-                    Text(Date(timeIntervalSince1970: WidgetState.num("timerStartedAt")), style: .timer).font(.caption).monospacedDigit()
+                if timer.paused {
+                    Text(otfClock(timer.elapsed(at: Date()))).font(.caption).monospacedDigit()
+                } else if timer.running {
+                    Text(timer.effectiveStart, style: .timer).font(.caption).monospacedDigit()
                 }
             }
-            if WidgetState.bool("timerRunning") {
+            if timer.running {
                 HStack(spacing: 8) {
-                    Text(WidgetState.str("timerTitle").isEmpty ? "activity" : WidgetState.str("timerTitle")).font(.caption2).lineLimit(1)
+                    Text(SharedStore.taskName()).font(.caption2).lineLimit(1)
                     Spacer()
-                    Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill").font(.title3) }
+                    if timer.paused {
+                        Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill").font(.title3) }
+                    } else {
+                        Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill").font(.title3) }
+                    }
                     Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill").font(.title3) }
                 }
             }
@@ -63,6 +72,7 @@ struct ControlsWidgetView: View {
                 }
             }
         }
+        .foregroundStyle(.white)
         .padding(10)
         .containerBackground(for: .widget) { Color.black.opacity(0.9) }
     }
