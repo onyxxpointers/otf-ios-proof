@@ -11,6 +11,8 @@ line = f"executed={total} passed={passed} failed={failed} skipped={skipped}"
 print(line)
 with open(sys.argv[2], "a") as f:
     f.write(f"### Tests: {line}\n")
+with open("counts.json", "w") as f:
+    json.dump({"executed": total, "passed": passed, "failed": failed, "skipped": skipped}, f)
 for failure in summary.get("testFailures", []):
     print(failure.get("testName"), "-", failure.get("failureText"))
 sys.exit(0 if total >= int(sys.argv[3]) and passed == total else 1)

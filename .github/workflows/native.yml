@@ -1,3 +1,6 @@
+# Every job may fail without failing the run, so work in progress sends no failure email.
+# A green tick therefore means nothing: read the VERDICT in the report job (or the
+# "results" artifact).
 name: native
 on:
   workflow_dispatch:
@@ -12,6 +15,7 @@ env:
   XCODE: /Applications/Xcode_16.4.app
 jobs:
   unit:
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -37,8 +41,18 @@ jobs:
       - name: executed test count
         if: always()
         run: ci/test_count.py Unit.xcresult "$GITHUB_STEP_SUMMARY" 52
+      - name: record result
+        if: always()
+        run: ci/record.py unit "${{ job.status }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-unit
+          path: results/
+          retention-days: 7
 
   ui:
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -93,8 +107,18 @@ jobs:
         with:
           name: ui-test-evidence
           path: evidence/
+      - name: record result
+        if: always()
+        run: ci/record.py ui "${{ job.status }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-ui
+          path: results/
+          retention-days: 7
 
   ui-renewal-card:
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -131,8 +155,18 @@ jobs:
         with:
           name: renewal-card-evidence
           path: evidence/
+      - name: record result
+        if: always()
+        run: ci/record.py ui-renewal-card "${{ job.status }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-ui-renewal-card
+          path: results/
+          retention-days: 7
 
   ipa-main:
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -153,11 +187,22 @@ jobs:
       - run: ci/package_ipa.sh OtfProof OtfProof.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: OtfProof-ipa
+          name: UNJUDGED-OtfProof-ipa
+          retention-days: 1
           path: OtfProof.ipa
           if-no-files-found: error
+      - name: record result
+        if: always()
+        run: ci/record.py ipa-main "${{ job.status }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-ipa-main
+          path: results/
+          retention-days: 7
 
   ipa-spike:
+    continue-on-error: true
     runs-on: macos-15
     timeout-minutes: 25
     steps:
@@ -178,6 +223,55 @@ jobs:
       - run: ci/package_ipa.sh OtfSpike OtfSpike.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: OtfSpike-ipa
+          name: UNJUDGED-OtfSpike-ipa
+          retention-days: 1
           path: OtfSpike.ipa
           if-no-files-found: error
+      - name: record result
+        if: always()
+        run: ci/record.py ipa-spike "${{ job.status }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-ipa-spike
+          path: results/
+          retention-days: 7
+
+  report:
+    needs: [unit, ui, ui-renewal-card, ipa-main, ipa-spike]
+    if: ${{ !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          merge-multiple: true
+          path: results
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: UNJUDGED-*
+          merge-multiple: true
+          path: ipa
+      - id: verdict
+        run: mkdir -p results ipa && python3 -I ci/report.py results ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results/
+      - uses: actions/upload-artifact@v4
+        if: steps.verdict.outputs.verdict == 'PASS'
+        with:
+          name: OTF-IPAs-all-tests-passed
+          path: ipa/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: steps.verdict.outputs.verdict != 'PASS'
+        with:
+          name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
+          path: ipa/
+          if-no-files-found: warn
