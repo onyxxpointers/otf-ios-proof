@@ -29,6 +29,15 @@ Swift packages are pinned by SideStore's committed `Package.resolved`.
   `81d13381164e20f5a98f51abb03e07cacd604b64`, as one diff. Without it sign-in fails
   (HTTP 503, upstream issue #1745).
 
+- `sidesign-test-import.patch` (tests only): adds the `import Foundation` that upstream's
+  `SideSignTests.swift` is missing; without it the upstream tests do not compile.
+
+## Reading the CI results
+
+Runs finish "successful" even when something fails, to avoid failure emails. Ignore the
+tick. Look at the run's summary, or the artifact name: only
+`SideStore-otf-tests-passed` has passed every test and check.
+
 ## Licence
 
 SideStore is licensed under the GNU Affero General Public License v3.0 (`LICENSE`),

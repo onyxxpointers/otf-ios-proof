@@ -1,4 +1,8 @@
 # Builds SideStore with the patches in ../../patches. See ../../README.md.
+#
+# DO NOT TRUST THE GREEN TICK. Runs are made to finish without a failed conclusion (so that
+# work in progress sends no failure emails). The real result is in the job summaries, the
+# "results" annotations/artifacts, and the name of the final IPA artifact.
 name: SideStore with HealthKit
 on:
   push:
@@ -14,12 +18,21 @@ env:
   SIDESTORE_SHA: 452e5f97796e8feae1725e7b15f4b1b0923c8a08
   SIDESIGN_SHA: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
   MINIMUXER_SHA: f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
-  APP_VERSION: 0.7.0-otf.2
+  APP_VERSION: 0.7.0-otf.3
   XCODE: '26.4'
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   tests:
     name: Unit tests
+    continue-on-error: true
+    outputs:
+      sidesign: ${{ steps.sidesign.outcome }}
+      datastructures: ${{ steps.ds.outcome }}
+      emproxy: ${{ steps.emp.outcome }}
     # Upstream builds on the xcode-27 runner; GitHub never assigned one here, so this uses
     # macos-26 with Xcode 26.4, which upstream used until commit cd260851.
     runs-on: macos-26
@@ -38,14 +51,17 @@ jobs:
           test "$(git -C upstream/Dependencies/SideSign rev-parse HEAD)" = "$SIDESIGN_SHA"
           test "$(git -C upstream/Dependencies/minimuxer rev-parse HEAD)" = "$MINIMUXER_SHA"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
+          git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-test-import.patch"
       - name: SideSign tests (upstream and HealthKit)
+        id: sidesign
+        continue-on-error: true
         working-directory: upstream/Dependencies/SideSign
-        run: swift test --only-use-versions-from-resolved-file 2>&1 | tee "$RUNNER_TEMP/sidesign.log"
-      - name: Confirm the HealthKit tests ran
         run: |
+          swift test --only-use-versions-from-resolved-file 2>&1 | tee "$RUNNER_TEMP/sidesign.log"
           grep -q 'Suite "HealthKit capability" passed' "$RUNNER_TEMP/sidesign.log"
-          echo "::notice title=SideSign tests::$(grep -E 'Test run with [0-9]+ test|Executed [0-9]+ test' "$RUNNER_TEMP/sidesign.log" | tail -n 2 | tr '\n' ' ')"
       - name: SideStore data structure tests (upstream)
+        id: ds
+        continue-on-error: true
         run: |
           set -euo pipefail
           mkdir -p ds/Sources/SideStore ds/Tests/SideStoreTests
@@ -58,25 +74,54 @@ jobs:
           # Upstream has no test target in the Xcode project, so the files have no import of their module.
           for f in ds/Tests/SideStoreTests/*.swift; do printf '@testable import SideStore\n' | cat - "$f" > "$f.new" && mv "$f.new" "$f"; done
           cd ds && swift test 2>&1 | tee "$RUNNER_TEMP/ds.log"
-          echo "::notice title=SideStore data structure tests::$(grep -E 'Test run with [0-9]+ test|Executed [0-9]+ test' "$RUNNER_TEMP/ds.log" | tail -n 2 | tr '\n' ' ')"
       - name: minimuxer EMProxy handshake test (upstream, loopback only)
+        id: emp
+        continue-on-error: true
         working-directory: upstream/Dependencies/minimuxer
         run: |
           set -euo pipefail
-          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl list devices available > "$RUNNER_TEMP/sims.txt"
+          SIM=$(sed -nE 's/^ *iPhone .*\(([0-9A-F-]{36})\).*/\1/p' "$RUNNER_TEMP/sims.txt" | sed -n 1p)
+          test -n "$SIM"
           # testEMProxyWireGuardDeviceHandshake needs a real WireGuard VPN on a real device, so only
           # the self-contained server handshake test is run here.
-          xcodebuild test -scheme Minimuxer -destination "id=$SIM" \
+          xcodebuild test -scheme Minimuxer -destination "id=$SIM" -onlyUsePackageVersionsFromResolvedFile \
             -only-testing:MinimuxerTests/EMProxyTests/testEMProxyWireGuardServerHandshake_v040 2>&1 | tee "$RUNNER_TEMP/emp.log" | tail -n 60
           grep -q "testEMProxyWireGuardServerHandshake_v040.*passed" "$RUNNER_TEMP/emp.log"
-          echo "::notice title=EMProxy test::$(grep -m1 'testEMProxyWireGuardServerHandshake_v040.*passed' "$RUNNER_TEMP/emp.log")"
-      - name: Show test errors
-        if: failure()
+      - name: Record real results
+        if: always()
+        env:
+          SIDESIGN: ${{ steps.sidesign.outcome }}
+          DS: ${{ steps.ds.outcome }}
+          EMP: ${{ steps.emp.outcome }}
         run: |
-          cat "$RUNNER_TEMP"/{sidesign,ds,emp}.log 2>/dev/null | grep -E "error:|✘|failed" | head -n 9 | while IFS= read -r l; do echo "::error::$l"; done
+          mkdir -p results
+          counts() { [ -f "$1" ] && grep -E 'Test run with [0-9]+ test|Executed [0-9]+ test|\*\* TEST (SUCCEEDED|FAILED)' "$1" | sed 's/^[^A-Za-z*]*//' | sort -u | tr '\n' ' ' || true; }
+          {
+            echo "SideSign tests: ${SIDESIGN:-not-run} $(counts "$RUNNER_TEMP/sidesign.log")"
+            echo "SideStore data structure tests: ${DS:-not-run} $(counts "$RUNNER_TEMP/ds.log")"
+            echo "EMProxy handshake test: ${EMP:-not-run} $(counts "$RUNNER_TEMP/emp.log")"
+          } | tee results/tests.txt
+          { echo '### Real test results'; sed 's/^/- /' results/tests.txt; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=results tests::$(sed 's/$/;/' results/tests.txt | tr '\n' ' ')"
+          for n in sidesign ds emp; do
+            [ -f "$RUNNER_TEMP/$n.log" ] && cp "$RUNNER_TEMP/$n.log" results/ || true
+          done
+          if [ "$SIDESIGN $DS $EMP" != "success success success" ]; then
+            { cat results/*.log 2>/dev/null | grep -E 'error:|✘|XCTAssert' | sed -n '1,8p'; } | while IFS= read -r l; do echo "::warning title=test failure::$l"; done || true
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: results-tests
+          path: results/
 
   build:
     name: Build IPA
+    continue-on-error: true
+    outputs:
+      build: ${{ steps.make.outcome }}
+      check: ${{ steps.check.outcome }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -104,6 +149,8 @@ jobs:
       - name: Tools
         run: brew install ldid xcbeautify
       - name: Build
+        id: make
+        continue-on-error: true
         working-directory: upstream
         run: |
           set -euo pipefail
@@ -114,9 +161,12 @@ jobs:
           make ipa
           git diff --exit-code -- '*Package.resolved'
       - name: Show compiler errors
-        if: failure()
-        run: grep -E "(error|fatal error):" "$RUNNER_TEMP/build.log" | sort -u | head -n 9 | while IFS= read -r l; do echo "::error::$l"; done
+        if: steps.make.outcome == 'failure'
+        run: '{ grep -E "(error|fatal error):" "$RUNNER_TEMP/build.log" | sort -u | sed -n "1,8p"; } | while IFS= read -r l; do echo "::warning title=build error::$l"; done || true'
       - name: Check the IPA
+        id: check
+        if: steps.make.outcome == 'success'
+        continue-on-error: true
         run: |
           set -euo pipefail
           mkdir check && cd check && unzip -q ../upstream/SideStore.ipa
@@ -137,6 +187,7 @@ jobs:
           done
           echo "::notice title=IPA checks::id=$(plist $APP/Info.plist CFBundleIdentifier) version=$(plist $APP/Info.plist CFBundleShortVersionString) extensions=$(ls $APP/PlugIns | tr '\n' ' ') all patch strings found, $(du -h ../upstream/SideStore.ipa | cut -f1)"
       - name: Package
+        if: steps.make.outcome == 'success'
         run: |
           set -euo pipefail
           mkdir out && cp upstream/SideStore.ipa "out/SideStore-$APP_VERSION.ipa"
@@ -153,8 +204,63 @@ jobs:
           } | tee out/BUILD-INFO.txt
           echo "::notice title=IPA sha256::$(cd out && shasum -a 256 *.ipa)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.make.outcome == 'success'
         with:
-          name: SideStore-otf
+          name: intermediate-do-not-install
           path: out/
           if-no-files-found: error
+          retention-days: 7
+      - name: Record real results
+        if: always()
+        env:
+          BUILD: ${{ steps.make.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+        run: |
+          mkdir -p results
+          printf 'Build: %s\nIPA checks: %s\n' "${BUILD:-not-run}" "${CHECK:-not-run}" | tee results/build.txt
+          { echo '### Real build results'; sed 's/^/- /' results/build.txt; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=results build::$(sed 's/$/;/' results/build.txt | tr '\n' ' ')"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: results-build
+          path: results/
+
+  verdict:
+    name: Verdict and labelled IPA
+    needs: [tests, build]
+    if: ${{ !cancelled() }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.build.outputs.build == 'success'
+        with:
+          name: intermediate-do-not-install
+          path: ipa/
+      - name: Verdict
+        id: verdict
+        env:
+          RESULTS: >-
+            SideSign=${{ needs.tests.outputs.sidesign || 'not-run' }}
+            DataStructures=${{ needs.tests.outputs.datastructures || 'not-run' }}
+            EMProxy=${{ needs.tests.outputs.emproxy || 'not-run' }}
+            Build=${{ needs.build.outputs.build || 'not-run' }}
+            IPAChecks=${{ needs.build.outputs.check || 'not-run' }}
+        run: |
+          label=SideStore-otf-tests-passed
+          for r in $RESULTS; do [ "${r#*=}" = success ] || label=SideStore-otf-HAS-FAILURES-do-not-install; done
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          mkdir -p ipa
+          { echo "$label"; printf '%s\n' $RESULTS; } | tee ipa/RESULTS.txt
+          { echo "## $label"; printf -- '- %s\n' $RESULTS; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=VERDICT::$label: $RESULTS"
+          if [ "$label" != SideStore-otf-tests-passed ]; then
+            for f in ipa/*.ipa; do [ -f "$f" ] && mv "$f" "${f%.ipa}-HAS-FAILURES.ipa" || true; done
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.verdict.outputs.label }}
+          path: ipa/
           retention-days: 90
