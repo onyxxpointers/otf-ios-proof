@@ -124,7 +124,7 @@ enum RenewalCenter {
     }
 
     /// SideStore and a plain `siboot refresh` shortcut report nothing back, so after one of
-    /// them the person is asked. Not once a renewal has reported by itself.
+    /// them the person is asked. Not on a shortcut that has reported by itself before.
     static func askAboutStartedRenewal() async {
         guard let started = UserDefaults.standard.object(forKey: pendingKey) as? Date,
               Date().timeIntervalSince(started) > 5 else { return }
@@ -132,7 +132,8 @@ enum RenewalCenter {
         try? await Task.sleep(for: .seconds(2))
         guard UserDefaults.standard.object(forKey: pendingKey) != nil else { return }
         UserDefaults.standard.removeObject(forKey: pendingKey)
-        guard SigningRecord.load().reportedAt == nil else { return }
+        let reportsByItself = UserDefaults.standard.bool(forKey: Renewal.useShortcutKey) && SigningRecord.load().reportedAt != nil
+        guard !reportsByItself else { return }
         let alert = UIAlertController(title: "Did the renewal finish?", message: "Say yes only if it said it refreshed OTF.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "No", style: .cancel))
         alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in
