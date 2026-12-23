@@ -9,8 +9,20 @@ MODE = {"cmd": 404}
 
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <body style="font:20px sans-serif;padding-top:80px">
-<h1>stub dashboard</h1><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
+<h1>stub dashboard</h1><button style="font-size:24px" onclick="startTimer()">Start timer</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
 <script>
+const send = m => window.webkit.messageHandlers.otfNative.postMessage(m);
+function startTimer() {
+  localStorage.setItem('planner', JSON.stringify({tasks: [{id: 'a', title: 'Stub session'}, {id: 'b', title: 'Second session'}]}));
+  localStorage.setItem('otfTimer', JSON.stringify({taskId: 'a', startedAt: Date.now()}));
+  send({cmd: 'timerStart', title: 'Stub session'});
+}
+// Stands in for a sync on return: another device's change is stored and no message is sent.
+window.addEventListener('focus', async () => {
+  const change = (await (await fetch('/_remote')).json()).timer;
+  if (change === 'other') localStorage.setItem('otfTimer', JSON.stringify({taskId: 'b', startedAt: Date.now() - 600000}));
+  if (change === 'none') localStorage.setItem('otfTimer', 'null');
+});
 let n = 0;
 localStorage.removeItem('otfSync');
 window.otfNativeCmds = () => { document.getElementById('cmds').textContent = 'pulls: ' + (++n > 0 ? 'some' : 0); };
@@ -33,6 +45,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/_log":
             self.reply(200, json.dumps(LOG).encode())
+        elif self.path == "/_remote":
+            self.reply(200, json.dumps({"timer": MODE.get("timer")}).encode())
         elif self.path.split("?")[0] == "/":
             self.reply(200, PAGE, "text/html")
         else:

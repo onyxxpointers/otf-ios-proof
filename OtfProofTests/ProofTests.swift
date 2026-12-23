@@ -132,20 +132,50 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
         XCTAssertTrue(app.staticTexts["Renew OTF"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["Close"].exists)
         XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+        open.tap()
         app.buttons["App icon"].tap()
         XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
         attach("icon-grid")
         app.buttons["Goal"].tap()
-        let ok = app.alerts.buttons["OK"]
-        let systemOk = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["OK"]
-        if ok.waitForExistence(timeout: 10) { ok.tap() } else if systemOk.exists { systemOk.tap() }
+        // iOS answers with its own alert, which XCTest cannot query reliably (the lookup
+        // timed out). Ending the app dismisses it, and a fresh start proves the choice stuck.
+        Thread.sleep(forTimeInterval: 5)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(open.waitForExistence(timeout: 60))
+        open.tap()
+        app.buttons["App icon"].tap()
         XCTAssertTrue(app.staticTexts["Current: Goal"].waitForExistence(timeout: 20), "the icon did not change")
         attach("icon-picker")
-        app.buttons["Done"].tap()
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+    }
+
+    private func cards() -> [String]? {
+        (requests("/cards").last?["body"] as? [String: Any])?["cards"] as? [String]
+    }
+
+    func test5TimerCardNeverOutlivesItsTimer() throws {
+        _ = http("/_mode", ["cmd": 200])
+        let app = app(["OTF_SKIP_HEALTH": "1"])
+        app.launch()
+        let start = app.webViews.buttons["Start timer"]
+        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        start.tap()
+        XCTAssertTrue(poll(20) { cards() == ["Stub session"] }, "no card: \(String(describing: cards()))")
+
+        // Another device switches the session while the app is in the background.
+        XCUIDevice.shared.press(.home)
+        _ = http("/_mode", ["cmd": 200, "timer": "other"])
+        app.activate()
+        XCTAssertTrue(poll(30) { cards() == ["Second session"] }, "old card stayed: \(String(describing: cards()))")
+
+        // Then it discards it.
+        XCUIDevice.shared.press(.home)
+        _ = http("/_mode", ["cmd": 200, "timer": "none"])
+        app.activate()
+        XCTAssertTrue(poll(30) { cards() == [] }, "the card outlived its timer: \(String(describing: cards()))")
     }
 
     func test2RingChain() throws {

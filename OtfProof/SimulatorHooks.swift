@@ -1,6 +1,7 @@
 #if targetEnvironment(simulator)
 import Foundation
 import HealthKit
+import ActivityKit
 
 /// Test-only behaviour driven by the launch environment. Not compiled into device builds.
 enum SimulatorHooks {
@@ -35,6 +36,17 @@ enum SimulatorHooks {
                 await seedAndSync()
             }
         }
+    }
+
+    /// Tells the stub which timer cards exist, so a test can see them without the Lock Screen.
+    static func reportCards() async {
+        let names = Activity<TimerAttrs>.activities
+            .filter { $0.activityState == .active || $0.activityState == .stale }
+            .map(\.attributes.taskName)
+        var request = URLRequest(url: URL(string: Backend.baseURL + "/cards")!)
+        request.httpMethod = "POST"
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["cards": names])
+        _ = try? await URLSession.shared.data(for: request)
     }
 
     /// Writes known samples through the normal permission sheet, then runs a real sync.

@@ -2,6 +2,7 @@ import Foundation
 import WebKit
 import UserNotifications
 import WidgetKit
+import ActivityKit
 
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUserNotificationCenterDelegate {
@@ -34,6 +35,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "otfNative")
         cfg.userContentController.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        cfg.userContentController.addUserScript(WKUserScript(source: timerWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         web = w
@@ -70,9 +72,55 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         evaluate("window.otfNativeProfile && window.otfNativeProfile(\(literal(nativeInfo)))")
     }
 
-    private func infoScript() -> String {
+    private var originTest: String {
         let port = policy.port == 0 ? "" : ":\(policy.port)"
-        return "if (location.origin === \(literal("\(policy.scheme)://\(policy.host)\(port)"))) window.otfNativeInfo = \(literal(nativeInfo));"
+        return "location.origin === \(literal("\(policy.scheme)://\(policy.host)\(port)"))"
+    }
+
+    private func infoScript() -> String {
+        "if (\(originTest)) window.otfNativeInfo = \(literal(nativeInfo));"
+    }
+
+    /// Every way the page's timer changes, including a copy synced from another device,
+    /// ends in a write to storage, so that write is what the app listens for.
+    private var timerWatchScript: String {
+        """
+        if (\(originTest)) ['setItem', 'removeItem'].forEach(function (name) {
+          var original = Storage.prototype[name];
+          Storage.prototype[name] = function (key) {
+            original.apply(this, arguments);
+            if (key === 'otfTimer' && this === window.localStorage) window.webkit.messageHandlers.otfNative.postMessage({ cmd: 'timerState' });
+          };
+        });
+        """
+    }
+
+    // MARK: the card follows the page
+
+    private func reconcileTimer() {
+        #if targetEnvironment(simulator)
+        // This test starts a session natively, which no page knows about.
+        if ProcessInfo.processInfo.environment["OTF_RUN_INTENTS"] == "1" { return }
+        #endif
+        evaluate(PageTimerState.script) { [weak self] answer in
+            let page = PageTimerState(answer: answer)
+            self?.inOrder { await Bridge.follow(page) }
+        }
+    }
+
+    private nonisolated static func follow(_ page: PageTimerState) async {
+        let timer = SharedStore.timer()
+        let hasCard = Activity<TimerAttrs>.activities.contains { $0.activityState == .active || $0.activityState == .stale }
+        switch TimerReconcile.action(page: page, running: timer.running, startedAt: timer.startedAt, hasCard: hasCard) {
+        case .keep: break
+        case .end:
+            await LiveTimer.stop()
+            RestAlert.cancel()
+        case .replace(let other):
+            RestAlert.cancel()
+            await LiveTimer.start(name: other.title, from: TimerState(running: true, startedAt: other.startedAt,
+                                                                      pausedAt: other.pausedAt, pausedTotal: other.pausedTotal))
+        }
     }
 
     // MARK: lifecycle
@@ -88,6 +136,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
         unlockIfLocked()
         syncAll(urgent: true)
+        // The page syncs on focus, which returning from the background does not always fire.
+        // Without this a session stopped elsewhere stayed until the page's two-minute timer.
+        evaluate("window.dispatchEvent(new Event('focus'))")
+        reconcileTimer()
     }
 
     /// Once, and only when nothing else is on screen.
@@ -113,6 +165,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         openPending()
         commandsChanged()
         unlockIfLocked()
+        reconcileTimer()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -162,6 +215,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
               let dict = m.body as? [String: Any], let cmd = PageCommand(message: dict) else { return }
         loaded = true
         switch cmd {
+        case .timerState:
+            reconcileTimer()
         case .timerStart:
             let title = dict["title"] as? String ?? "Training (football or gym)"
             inOrder { await LiveTimer.start(name: title) }
@@ -229,6 +284,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         timerWork = Task {
             await previous?.value
             await work()
+            #if targetEnvironment(simulator)
+            await SimulatorHooks.reportCards()
+            #endif
         }
     }
 

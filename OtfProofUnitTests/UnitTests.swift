@@ -712,7 +712,7 @@ final class CommandQueueTests: XCTestCase {
 
 final class PageTests: XCTestCase {
     func testEveryMessageThePageSendsIsUnderstood() {
-        for name in ["timerStart", "timerStop", "timerPause", "timerResume", "restStart", "restAdjust", "restSkip",
+        for name in ["timerStart", "timerStop", "timerPause", "timerResume", "timerState", "restStart", "restAdjust", "restSkip",
                      "waterLog", "taskDone", "moneyLine", "moneyMoved", "storePasscode", "faceNow", "profileInfo", "renew"] {
             XCTAssertNotNil(PageCommand(message: ["cmd": name]), name)
         }
@@ -782,5 +782,42 @@ final class UnknownEndTests: XCTestCase {
         XCTAssertNil(content.sound)
         XCTAssertEqual(content.interruptionLevel, .passive)
         XCTAssertEqual(content.categoryIdentifier, Renewal.unknownCategory)
+    }
+}
+
+final class TimerReconcileTests: XCTestCase {
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private var timer: PageTimer { PageTimer(startedAt: start, pausedAt: nil, pausedTotal: 0, title: "Gym") }
+    private func action(_ page: PageTimerState, running: Bool = true, startedAt: Date? = nil, card: Bool = true) -> TimerReconcile.Action {
+        TimerReconcile.action(page: page, running: running, startedAt: startedAt ?? start, hasCard: card)
+    }
+
+    func testReadsWhatThePageStores() {
+        XCTAssertEqual(PageTimerState(answer: nil), .unreadable)
+        XCTAssertEqual(PageTimerState(answer: "garbage"), .unreadable)
+        XCTAssertEqual(PageTimerState(answer: "none"), PageTimerState.stopped)
+        let answer = #"{"startedAt":1800000000000,"pausedAt":1800000060000,"pausedTotal":5000,"title":""}"#
+        XCTAssertEqual(PageTimerState(answer: answer), .running(PageTimer(startedAt: start, pausedAt: start.addingTimeInterval(60), pausedTotal: 5, title: "activity")))
+    }
+
+    func testAStoppedOrDiscardedTimerEndsItsCard() {
+        XCTAssertEqual(action(.stopped), .end)
+        XCTAssertEqual(action(.stopped, card: false), .end)
+        XCTAssertEqual(action(.stopped, running: false), .end)
+        XCTAssertEqual(action(.stopped, running: false, card: false), .keep)
+    }
+
+    func testAnotherSessionReplacesTheCard() {
+        XCTAssertEqual(action(.running(timer), startedAt: start.addingTimeInterval(2)), .keep)
+        XCTAssertEqual(action(.running(timer), startedAt: start.addingTimeInterval(-600)), .replace(timer))
+    }
+
+    func testAStopOnTheCardIsNotUndoneByAPageThatHasNotHeard() {
+        XCTAssertEqual(action(.running(timer), running: false, card: false), .keep)
+        XCTAssertEqual(action(.running(timer), running: false), .end)
+    }
+
+    func testNothingIsConcludedWithoutThePage() {
+        XCTAssertEqual(action(.unreadable), .keep)
     }
 }

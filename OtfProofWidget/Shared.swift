@@ -37,13 +37,14 @@ enum LiveTimer {
         return TimerAttrs.ContentState(startedAt: t.effectiveStart, restEndsAt: rest, paused: t.paused, pausedElapsed: t.elapsed(at: now))
     }
 
-    static func start(name: String) async {
+    /// `from` carries on a session that began somewhere else.
+    static func start(name: String, from: TimerState? = nil) async {
         // The timer takes priority over the renewal card.
         for card in Activity<RenewalAttrs>.activities { await card.end(nil, dismissalPolicy: .immediate) }
         WidgetState.set("timerTitle", name)
         SharedStore.setRestEndsAt(nil)
-        var t = TimerState()
-        t.start(at: Date())
+        var t = from ?? TimerState()
+        if from == nil { t.start(at: Date()) }
         t.save(SharedStore.suite)
         WidgetCenter.shared.reloadAllTimelines()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }

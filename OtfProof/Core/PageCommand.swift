@@ -3,6 +3,8 @@ import Foundation
 /// Every message the dashboard can send to the app.
 enum PageCommand: String, CaseIterable {
     case timerStart, timerStop, timerPause, timerResume
+    /// Sent by the app's own script whenever the page stores its timer.
+    case timerState
     case restStart, restAdjust, restSkip
     case waterLog, taskDone, moneyLine, moneyMoved
     case storePasscode, faceNow, profileInfo
