@@ -27,7 +27,7 @@ struct SpikeView: View {
         let profile = ProvisionProfile.load()
         List {
             Section("Result") {
-                Text(SpikeVerdict.health(signed: HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()), steps: stepsRead))
+                Text(SpikeVerdict.health(signed: HealthAccess.isSigned(MachOEntitlements.ofInstalledApp()), steps: stepsRead))
                 Text(SpikeVerdict.widgetGroup(appCanOpen: Spike.groupAccessible, widgetSawIt: widgetSaw))
                 Text(SpikeVerdict.buttons(taps: taps))
             }
@@ -91,7 +91,7 @@ struct SpikeView: View {
     }
 
     private func readSteps() async {
-        guard HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()) else {
+        guard HealthAccess.isSigned(MachOEntitlements.ofInstalledApp()) else {
             steps = "not signed for HealthKit"
             return
         }

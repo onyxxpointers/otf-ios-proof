@@ -64,7 +64,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
                 "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
     }
 
-    private static let entitlements = MachOEntitlements.ofRunningExecutable()
+    private static let entitlements = MachOEntitlements.ofInstalledApp()
 
     func sendProfile() {
         evaluate("window.otfNativeProfile && window.otfNativeProfile(\(literal(nativeInfo)))")

@@ -60,6 +60,7 @@ jobs:
             OtfSpikeWidget
             OtfSpikeTests
             Shared
+            phone
       - run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_"$XCODE"*.app | head -1)" && brew install xcodegen && xcodegen generate
           mkdir -p results ipa

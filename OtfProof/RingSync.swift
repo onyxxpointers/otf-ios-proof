@@ -57,7 +57,7 @@ enum RingSync {
         #if targetEnvironment(simulator)
         if SimulatorHooks.holdsSync { return false }
         #endif
-        guard HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()),
+        guard HealthAccess.isSigned(MachOEntitlements.ofInstalledApp()),
               HKHealthStore.isHealthDataAvailable(), let code = SyncCode.read() else { return false }
         let store = HKHealthStore()
         do {

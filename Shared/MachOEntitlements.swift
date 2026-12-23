@@ -37,6 +37,16 @@ enum MachOEntitlements {
         return nil
     }
 
+    /// What decides whether HealthKit may be used. Simulator builds are not re-signed and
+    /// keep their entitlements outside the signature, so there is nothing to judge there.
+    static func ofInstalledApp() -> [String: Any]? {
+        #if targetEnvironment(simulator)
+        return nil
+        #else
+        return ofRunningExecutable()
+        #endif
+    }
+
     static func ofRunningExecutable() -> [String: Any]? {
         guard let url = Bundle.main.executableURL, let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         return read(data)
