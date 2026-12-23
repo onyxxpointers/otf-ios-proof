@@ -28,7 +28,7 @@ enum RenewalCenter {
     }
 
     static func refresh() async {
-        await scheduler.refresh(expiry: expiry())
+        await scheduler.refresh(expiry: expiry(), unknownSince: state.unknownSince)
         await updateCard()
     }
 
@@ -77,6 +77,36 @@ enum RenewalCenter {
         await refresh()
         renewed()
         return state.sentence()
+    }
+
+    private static let askedKey = "askedUnknownSince"
+
+    /// Once for each time the end date gets lost; `again` when the person taps the reminder.
+    static func askIfEndUnknown(again: Bool = false) {
+        let state = Self.state
+        let asked = again ? nil : UserDefaults.standard.object(forKey: askedKey) as? Date
+        guard UnknownEnd.shouldAsk(state, askedFor: asked), let top = topController(), !(top is UIAlertController),
+              let since = state.unknownSince else { return }
+        UserDefaults.standard.set(since, forKey: askedKey)
+        let alert = UIAlertController(title: "Did you renew OTF today?",
+                                      message: "OTF was renewed at some point but does not know when it stops opening.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "No or not sure", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Yes, today", style: .default) { _ in confirm() })
+        top.present(alert, animated: true)
+    }
+
+    /// The reminder was tapped; on a cold launch there is no window yet.
+    static func askFromReminder() {
+        whenActive { askIfEndUnknown(again: true) }
+    }
+
+    private static func confirm() {
+        var record = SigningRecord.load()
+        record.confirmedAt = Date()
+        record.save()
+        UserDefaults.standard.removeObject(forKey: snoozeKey)
+        renewed()
     }
 
     static func handle(_ url: URL) {
@@ -149,13 +179,7 @@ enum RenewalCenter {
         guard !reportedSince, !reportsByItself else { return }
         let alert = UIAlertController(title: "Did the renewal finish?", message: "Say yes only if it said it refreshed OTF.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "No", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in
-            var record = SigningRecord.load()
-            record.confirmedAt = Date()
-            record.save()
-            UserDefaults.standard.removeObject(forKey: snoozeKey)
-            renewed()
-        })
+        alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in confirm() })
         topController()?.present(alert, animated: true)
     }
 

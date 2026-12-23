@@ -1,47 +1,43 @@
 #!/usr/bin/env python3
-"""Put 1024x1024 PNGs (no transparency) into the icon slots, with their in-app previews.
-usage: ci/icons.py main=file.png 1=file.png ... 6=file.png   (only the slots given change)"""
+"""Fill the asset catalog from a folder of icon-NN.png files (1024x1024, no transparency):
+one icon set and one small in-app preview per design. Needs Pillow; run locally, not in CI.
+usage: ci/icons.py <folder>
+Which design is the main icon is ASSETCATALOG_COMPILER_APPICON_NAME in project.yml."""
 import json
 import os
+import re
 import shutil
-import struct
 import sys
+
+from PIL import Image
 
 CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "OtfProof", "Assets.xcassets")
 INFO = {"author": "xcode", "version": 1}
 
 
-def check(path):
-    with open(path, "rb") as f:
-        head = f.read(26)
-    if head[:8] != b"\x89PNG\r\n\x1a\n":
-        sys.exit(path + " is not a PNG")
-    width, height, _, colour = struct.unpack(">IIBB", head[16:26])
-    if (width, height) != (1024, 1024) or colour in (4, 6):
-        sys.exit(path + " must be 1024x1024 without transparency")
-
-
-def put(folder, source, image):
-    os.makedirs(folder, exist_ok=True)
-    for old in os.listdir(folder):
-        os.remove(os.path.join(folder, old))
-    shutil.copyfile(source, os.path.join(folder, "icon1024.png"))
+def write(folder, image):
     with open(os.path.join(folder, "Contents.json"), "w") as f:
-        json.dump({"images": [dict(image, filename="icon1024.png")], "info": INFO}, f, indent=2)
+        json.dump({"images": [image], "info": INFO}, f, indent=2)
 
 
-def main(args):
-    slots = {"main": "AppIcon", **{str(n): f"AppIconAlt{n}" for n in range(1, 7)}}
-    pairs = [a.partition("=") for a in args]
-    for slot, _, path in pairs:
-        if slot not in slots:
-            sys.exit("unknown slot " + slot)
-        check(path)
-    for slot, _, path in pairs:
-        put(os.path.join(CATALOG, slots[slot] + ".appiconset"), path,
-            {"idiom": "universal", "platform": "ios", "size": "1024x1024"})
-        put(os.path.join(CATALOG, "Preview" + slots[slot] + ".imageset"), path, {"idiom": "universal"})
+def main(source):
+    files = sorted(f for f in os.listdir(source) if re.fullmatch(r"icon-\d\d\.png", f))
+    for name in files:
+        path = os.path.join(source, name)
+        with Image.open(path) as picture:
+            if picture.size != (1024, 1024) or picture.mode != "RGB":
+                sys.exit(name + " must be a 1024x1024 PNG without transparency")
+            icon = "Icon" + name[5:7]
+            full = os.path.join(CATALOG, icon + ".appiconset")
+            small = os.path.join(CATALOG, "Preview" + icon + ".imageset")
+            os.makedirs(full, exist_ok=True)
+            os.makedirs(small, exist_ok=True)
+            shutil.copyfile(path, os.path.join(full, "icon1024.png"))
+            write(full, {"filename": "icon1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"})
+            picture.resize((256, 256), Image.LANCZOS).save(os.path.join(small, "preview.png"), optimize=True)
+            write(small, {"filename": "preview.png", "idiom": "universal"})
+    print(len(files), "icons")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main(sys.argv[1])

@@ -721,11 +721,66 @@ final class PageTests: XCTestCase {
     }
 
     func testIconChoices() {
-        XCTAssertEqual(IconChoice.all.count, 7)
-        XCTAssertNil(IconChoice.all[0].name)
-        XCTAssertEqual(Set(IconChoice.all.map(\.id)).count, 7)
-        XCTAssertEqual(IconChoice.all[2].preview, "PreviewAppIconAlt2")
-        XCTAssertEqual(IconChoice.label(for: "AppIconAlt3"), "Icon 3")
-        XCTAssertEqual(IconChoice.label(for: nil), "Main")
+        XCTAssertEqual(IconChoice.all.count, 12)
+        XCTAssertEqual(IconChoice.all[1], IconChoice(id: "Icon02", label: "Blue"))
+        XCTAssertEqual(IconChoice.all[11].preview, "PreviewIcon12")
+        XCTAssertNil(IconChoice.all[1].alternateName(primary: "Icon02"))
+        XCTAssertEqual(IconChoice.all[6].alternateName(primary: "Icon02"), "Icon07")
+        XCTAssertEqual(IconChoice.label(alternate: nil, primary: "Icon02"), "Blue")
+        XCTAssertEqual(IconChoice.label(alternate: "Icon07", primary: "Icon02"), "Goal")
+        let info: [String: Any] = ["CFBundleIcons": ["CFBundlePrimaryIcon": ["CFBundleIconName": "Icon02"]]]
+        XCTAssertEqual(IconChoice.primaryName(info: info), "Icon02")
+        XCTAssertEqual(IconChoice.primaryName(info: [:]), "")
+    }
+}
+
+final class UnknownEndTests: XCTestCase {
+    private var cal: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Europe/Tallinn")!
+        return c
+    }()
+    private func at(_ day: Int, _ hour: Int) -> Date { cal.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour))! }
+    private let suite = "unknown-end-test"
+    private let pending = FakeBackend()
+    private func scheduler() -> RenewalScheduler { RenewalScheduler(store: UserDefaults(suiteName: suite)!, backend: pending) }
+
+    override func setUp() { UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite) }
+
+    func testOnlyAnUnknownEndHasAStartingDay() {
+        XCTAssertEqual(SigningState.renewedSince(at(1, 9)).unknownSince, at(1, 9))
+        XCTAssertNil(SigningState.exact(until: at(9, 9), renewedAt: nil).unknownSince)
+        XCTAssertNil(SigningState.unsigned.unknownSince)
+    }
+
+    func testOneReminderAWeekAtElevenWhateverTheDayItIsAskedOn() {
+        let since = at(1, 9)
+        XCTAssertEqual(RenewalSchedule.weekly(since: since, now: at(1, 10), calendar: cal), [at(2, 11), at(9, 11), at(16, 11), at(23, 11)])
+        XCTAssertEqual(RenewalSchedule.weekly(since: since, now: at(10, 12), calendar: cal).first, at(16, 11))
+        XCTAssertEqual(RenewalSchedule.weekly(since: nil, now: at(1, 10), calendar: cal), [])
+    }
+
+    func testAskedOncePerUnknownPeriod() {
+        XCTAssertTrue(UnknownEnd.shouldAsk(.renewedSince(at(1, 9)), askedFor: nil))
+        XCTAssertFalse(UnknownEnd.shouldAsk(.renewedSince(at(1, 9)), askedFor: at(1, 9)))
+        XCTAssertTrue(UnknownEnd.shouldAsk(.renewedSince(at(20, 9)), askedFor: at(1, 9)))
+        XCTAssertFalse(UnknownEnd.shouldAsk(.exact(until: at(9, 9), renewedAt: nil), askedFor: nil))
+    }
+
+    func testWeeklyRemindersStayPutAndGoWhenADateArrives() async {
+        let since = at(1, 9)
+        await scheduler().refresh(expiry: nil, unknownSince: since, now: at(1, 12), calendar: cal)
+        XCTAssertEqual(pending.dates, [at(2, 11), at(9, 11), at(16, 11), at(23, 11)])
+        await scheduler().refresh(expiry: nil, unknownSince: since, now: at(1, 20), calendar: cal)
+        XCTAssertEqual(pending.dates, [at(2, 11), at(9, 11), at(16, 11), at(23, 11)])
+        await scheduler().refresh(expiry: at(20, 12), now: at(3, 12), calendar: cal)
+        XCTAssertEqual(pending.dates, RenewalSchedule.dates(expiry: at(20, 12), now: at(3, 12), calendar: cal))
+    }
+
+    func testTheWeeklyReminderIsSilentAndClaimsNoDate() {
+        let content = SigningNotifications.unknownEndContent()
+        XCTAssertNil(content.sound)
+        XCTAssertEqual(content.interruptionLevel, .passive)
+        XCTAssertEqual(content.categoryIdentifier, Renewal.unknownCategory)
     }
 }

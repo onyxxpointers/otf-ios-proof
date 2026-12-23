@@ -78,9 +78,13 @@ def main(path):
             schemes = [s for t in info.get("CFBundleURLTypes", []) for s in t.get("CFBundleURLSchemes", [])]
             if "otfrenew" not in schemes or "sidestore" not in info.get("LSApplicationQueriesSchemes", []):
                 failures.append(f"{bid}: renewal URL schemes missing from Info.plist")
-            icons = sorted(info.get("CFBundleIcons", {}).get("CFBundleAlternateIcons", {}))
-            if icons != [f"AppIconAlt{n}" for n in range(1, 7)]:
-                failures.append(f"{bid}: alternate icons are {icons}")
+            icons = info.get("CFBundleIcons", {})
+            primary = icons.get("CFBundlePrimaryIcon", {}).get("CFBundleIconName")
+            alternates = set(icons.get("CFBundleAlternateIcons", {}))
+            designs = {f"Icon{n:02d}" for n in range(1, 13)}
+            print(f"    main icon: {primary}, alternates: {len(alternates)}")
+            if primary not in designs or alternates - {primary} != designs - {primary}:
+                failures.append(f"{bid}: main icon {primary}, alternates {sorted(alternates)}")
             if b"RenewalDoneIntent" not in z.read(b + "Metadata.appintents/extract.actionsdata"):
                 failures.append(f"{bid}: the Renewal done action is missing from the App Intents metadata")
         if "NSAppTransportSecurity" in info or "NSHealthUpdateUsageDescription" in info:

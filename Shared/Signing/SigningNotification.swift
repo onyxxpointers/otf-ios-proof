@@ -25,6 +25,21 @@ struct SigningNotifications: ReminderBackend {
         return content
     }
 
+    var endIsUnknown: @Sendable () -> Bool = {
+        SigningState.resolve(bundled: ProvisionProfile.load()?.expiration, record: .load(), now: Date()).unknownSince != nil
+    }
+
+    static func unknownEndContent() -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "Did OTF get renewed?"
+        content.body = "OTF does not know when it stops opening. Open it to answer, or renew."
+        content.categoryIdentifier = Renewal.unknownCategory
+        content.threadIdentifier = Renewal.category
+        content.sound = nil
+        content.interruptionLevel = .passive
+        return content
+    }
+
     private func id(_ id: UUID) -> String { prefix + id.uuidString }
 
     func scheduled() async -> Set<UUID> {
@@ -34,7 +49,7 @@ struct SigningNotifications: ReminderBackend {
 
     func schedule(_ uuid: UUID, at date: Date, expiry: Date?) async throws {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(uuid), content: Self.content(expiry: dateIsKnown() ? expiry : nil), trigger: trigger))
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(uuid), content: endIsUnknown() ? Self.unknownEndContent() : Self.content(expiry: dateIsKnown() ? expiry : nil), trigger: trigger))
     }
 
     func cancel(_ uuid: UUID) async {

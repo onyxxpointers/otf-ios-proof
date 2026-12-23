@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 # Minimum number of tests each step must have executed; None for build steps.
-EXPECTED = {"ipa-main": None, "ipa-spike": None, "unit": 74, "ui": 4, "card": 2}
+EXPECTED = {"ipa-main": None, "ipa-spike": None, "unit": 79, "ui": 4, "card": 2}
 results_dir, ipa_dir = sys.argv[1], sys.argv[2]
 outcomes = dict(pair.split("=", 1) for pair in os.environ.get("OUTCOMES", "").split())
 rows, problems = [], []

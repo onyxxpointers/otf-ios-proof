@@ -36,8 +36,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof
         CODE_SIGN_ENTITLEMENTS: OtfProof/OtfProof.entitlements
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconAlt1 AppIconAlt2 AppIconAlt3 AppIconAlt4 AppIconAlt5 AppIconAlt6"
+        # The main icon. Every other design in the catalog becomes an alternate.
+        ASSETCATALOG_COMPILER_APPICON_NAME: Icon02
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
     dependencies:
       - target: OtfProofWidget
   OtfProofWidget:

@@ -72,6 +72,12 @@ enum SigningState: Equatable {
         }
     }
 
+    /// Set when there is no date at all to go by.
+    var unknownSince: Date? {
+        if case .renewedSince(let date) = self { return date }
+        return nil
+    }
+
     /// Only a date that is really known.
     var knownExpiry: Date? {
         if case .exact(let until, _) = self { return until }
@@ -112,6 +118,14 @@ enum RenewRoute: Equatable {
     }
 
     static let unavailableLine = "Make the \u{201C}Renew OTF\u{201D} shortcut from the setup guide, then switch it on in this screen."
+}
+
+/// When the end is unknown the person is asked once; the weekly reminder does the rest.
+enum UnknownEnd {
+    static func shouldAsk(_ state: SigningState, askedFor: Date?) -> Bool {
+        guard let since = state.unknownSince else { return false }
+        return since != askedFor
+    }
 }
 
 /// `otfrenew://renewed?until=<unix seconds>`, opened by a renewal that succeeded.

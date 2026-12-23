@@ -12,6 +12,7 @@ protocol ReminderBackend: Sendable {
 actor RenewalScheduler {
     struct State: Codable, Equatable {
         var expiry: Date?
+        var unknownSince: Date?
         var entries: [UUID: Date] = [:]
         var snoozeAt: Date?
     }
@@ -43,30 +44,31 @@ actor RenewalScheduler {
         await task.value
     }
 
-    func refresh(expiry: Date?, now: Date = Date(), calendar: Calendar = .current) async {
-        await serial { await self.apply(expiry, now, calendar) }
+    func refresh(expiry: Date?, unknownSince: Date? = nil, now: Date = Date(), calendar: Calendar = .current) async {
+        await serial { await self.apply(expiry, unknownSince, now, calendar) }
     }
 
     func snooze(expiry: Date?, now: Date = Date(), calendar: Calendar = .current) async {
         await serial {
             // A new expiry would clear the snooze in apply(), so record it first.
-            if self.state.expiry != expiry { await self.apply(expiry, now, calendar) }
+            if self.state.expiry != expiry { await self.apply(expiry, nil, now, calendar) }
             var s = self.state
             s.snoozeAt = RenewalSchedule.snoozeDate(expiry: expiry, now: now, calendar: calendar) ?? s.snoozeAt
             self.save(s)
-            await self.apply(expiry, now, calendar)
+            await self.apply(expiry, s.unknownSince, now, calendar)
         }
     }
 
-    private func apply(_ expiry: Date?, _ now: Date, _ calendar: Calendar) async {
+    private func apply(_ expiry: Date?, _ unknownSince: Date?, _ now: Date, _ calendar: Calendar) async {
         var s = state
         // A new expiry date (the app was renewed) drops everything, shown or pending.
-        if s.expiry != expiry {
+        if s.expiry != expiry || s.unknownSince != unknownSince {
             for id in s.entries.keys { await backend.cancel(id) }
-            s = State(expiry: expiry)
+            s = State(expiry: expiry, unknownSince: unknownSince)
         }
 
         var wanted = Set(RenewalSchedule.dates(expiry: expiry, now: now, calendar: calendar))
+        wanted.formUnion(RenewalSchedule.weekly(since: unknownSince, now: now, calendar: calendar))
         if let snooze = s.snoozeAt, snooze > now { wanted.insert(snooze) }
 
         let present = await backend.scheduled()

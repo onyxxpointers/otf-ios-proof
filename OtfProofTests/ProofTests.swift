@@ -135,12 +135,13 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.buttons["Close"].exists)
         XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
         app.buttons["App icon"].tap()
-        XCTAssertTrue(app.buttons["Icon 2"].waitForExistence(timeout: 20))
-        app.buttons["Icon 2"].tap()
+        XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
+        attach("icon-grid")
+        app.buttons["Goal"].tap()
         let ok = app.alerts.buttons["OK"]
         let systemOk = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["OK"]
         if ok.waitForExistence(timeout: 10) { ok.tap() } else if systemOk.exists { systemOk.tap() }
-        XCTAssertTrue(app.staticTexts["Current: Icon 2"].waitForExistence(timeout: 20), "the icon did not change")
+        XCTAssertTrue(app.staticTexts["Current: Goal"].waitForExistence(timeout: 20), "the icon did not change")
         attach("icon-picker")
         app.buttons["Done"].tap()
         app.buttons["Close"].tap()

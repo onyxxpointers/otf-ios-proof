@@ -11,6 +11,7 @@ enum Renewal {
     static let useShortcutKey = "renewalUsesShortcut"
     static let requirement = "Wi-Fi and WireGuard must be on."
     static let category = "EXPIRY"
+    static let unknownCategory = "EXPIRY_UNKNOWN"
     static let renewAction = "RENEW"
     static let snoozeAction = "SNOOZE_SIGNING"
     static let snooze: TimeInterval = 3 * 3600
@@ -48,6 +49,19 @@ enum RenewalSchedule {
         }
         if out.isEmpty, expiry.timeIntervalSince(now) <= Renewal.window, let last = lastChance(expiry: expiry, now: now, calendar: calendar) {
             out = [last]
+        }
+        return out
+    }
+
+    /// End unknown: 11:00 the day after, then every seven days. Counted from a fixed day, so
+    /// opening the app does not keep pushing the next one away.
+    static func weekly(since: Date?, now: Date, calendar: Calendar) -> [Date] {
+        guard let since else { return [] }
+        var day = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: since))!
+        var out: [Date] = []
+        while out.count < 4 {
+            if at(11, on: day, calendar) > now { out.append(at(11, on: day, calendar)) }
+            day = calendar.date(byAdding: .day, value: 7, to: day)!
         }
         return out
     }

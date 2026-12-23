@@ -83,6 +83,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         Task {
             await RenewalPromptModel.shared.update()
             await RenewalCenter.askAboutStartedRenewal()
+            if !RenewalPromptModel.shared.shown { RenewalCenter.askIfEndUnknown() }
             tellAboutHealth()
         }
         unlockIfLocked()
@@ -253,7 +254,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
         // While the app is open the sheet covers renewal; the reminder only goes to the list.
-        n.request.content.categoryIdentifier == Renewal.category ? [.list] : [.banner, .sound]
+        [Renewal.category, Renewal.unknownCategory].contains(n.request.content.categoryIdentifier) ? [.list] : [.banner, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
@@ -264,6 +265,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             // Swiping it away is not the end of the reminders either.
             default: await RenewalCenter.snooze()
             }
+            return
+        }
+        if r.notification.request.content.categoryIdentifier == Renewal.unknownCategory {
+            if r.actionIdentifier == UNNotificationDefaultActionIdentifier { await RenewalCenter.askFromReminder() }
             return
         }
         switch r.actionIdentifier {

@@ -1,17 +1,26 @@
 import Foundation
 
-/// The icons in the asset catalog. `name` is nil for the main one.
+/// The designs in the asset catalog. Which one is the main icon is decided at build time
+/// (project.yml) and read back from Info.plist.
 struct IconChoice: Identifiable, Equatable {
-    let name: String?
+    let id: String
     let label: String
 
-    var id: String { name ?? "AppIcon" }
     var preview: String { "Preview" + id }
+    /// What `setAlternateIconName` wants: nil for the main icon.
+    func alternateName(primary: String) -> String? { id == primary ? nil : id }
 
-    static let all: [IconChoice] = [IconChoice(name: nil, label: "Main")]
-        + (1...6).map { IconChoice(name: "AppIconAlt\($0)", label: "Icon \($0)") }
+    static let all: [IconChoice] = ["Centre circle", "Blue", "Floodlights", "Blocks", "Shot", "Crest",
+                                    "Goal", "Rings", "Sunrise", "Corner flag", "Pin", "Tactics"]
+        .enumerated().map { IconChoice(id: String(format: "Icon%02d", $0.offset + 1), label: $0.element) }
 
-    static func label(for name: String?) -> String {
-        all.first { $0.name == name }?.label ?? "Main"
+    static func primaryName(info: [String: Any]) -> String {
+        let icons = info["CFBundleIcons"] as? [String: Any]
+        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        return primary?["CFBundleIconName"] as? String ?? ""
+    }
+
+    static func label(alternate name: String?, primary: String) -> String {
+        all.first { $0.id == (name ?? primary) }?.label ?? "Main"
     }
 }
