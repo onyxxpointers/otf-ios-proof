@@ -107,11 +107,10 @@ jobs:
         id: card
         if: ${{ !cancelled() }}
         run: |
-          # A clean simulator: nothing left over from the app above on the Lock Screen.
-          xcrun simctl shutdown "$UDID"
-          xcrun simctl erase "$UDID"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          # Nothing left over from the app above on the Lock Screen. Uninstalling removes its
+          # notifications and activities; erasing the whole simulator instead forced a second
+          # first boot, after which the test app could time out while launching.
+          xcrun simctl uninstall "$UDID" app.otf.proof
           ci/run_tests.sh card OtfSpike 2
 
       - name: verdict
