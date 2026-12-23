@@ -2,6 +2,7 @@
 """Say whether the run passed. The run itself always concludes successfully, so this,
 not the tick, is the result. usage: OUTCOMES="step=outcome ..." report.py <results> <ipa>"""
 import glob
+import hashlib
 import json
 import os
 import subprocess
@@ -26,13 +27,27 @@ for step, minimum in EXPECTED.items():
     if minimum is not None and (not tests or tests["executed"] < minimum or tests["passed"] != tests["executed"]):
         problems.append(f"{step}: needs at least {minimum} tests executed and all passed, got {text or 'none'}")
 
+
+
+def annotate(title, text):
+    """Annotations can be read through the API, unlike artifacts and job summaries."""
+    encoded = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::notice title={title}::{encoded}", flush=True)
+
+
 ipas = sorted(glob.glob(os.path.join(ipa_dir, "*.ipa")))
 if len(ipas) != 2:
     problems.append(f"expected 2 IPA files, found {len(ipas)}")
-if ipas:
-    verify = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_ipa.py")
-    if subprocess.call([sys.executable, "-I", verify, *ipas]) != 0:
-        problems.append("IPA verification failed")
+verify = os.path.join(os.path.dirname(os.path.abspath(__file__)), "verify_ipa.py")
+for ipa in ipas:
+    with open(ipa, "rb") as f:
+        data = f.read()
+    check = subprocess.run([sys.executable, "-I", verify, ipa], capture_output=True, text=True)
+    text = f"sha256 {hashlib.sha256(data).hexdigest()}  {len(data)} bytes\n{check.stdout}{check.stderr}"
+    print(text)
+    annotate(os.path.basename(ipa), text)
+    if check.returncode != 0:
+        problems.append(f"IPA verification failed: {os.path.basename(ipa)}")
 
 verdict = "FAIL" if problems else "PASS"
 with open(os.path.join(results_dir, "summary.json"), "w") as f:
@@ -40,6 +55,7 @@ with open(os.path.join(results_dir, "summary.json"), "w") as f:
 table = "| step | outcome | tests |\n|---|---|---|\n" + "".join(f"| {a} | {b} | {c} |\n" for a, b, c in rows)
 report = f"## VERDICT: {verdict}\n\n{table}" + "".join(f"- {p}\n" for p in problems)
 print(report, flush=True)
+annotate(f"VERDICT {verdict}", report)
 with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a") as f:
     f.write(report)
 if "GITHUB_OUTPUT" in os.environ:

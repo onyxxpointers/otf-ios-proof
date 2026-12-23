@@ -77,14 +77,14 @@ enum RenewalCenter {
     }
 
     private static func openSideStore() {
-        open(Renewal.link(useShortcut: UserDefaults.standard.bool(forKey: Renewal.useShortcutKey)))
+        launch(Renewal.link(useShortcut: UserDefaults.standard.bool(forKey: Renewal.useShortcutKey)))
     }
 
-    private static func open(_ link: URL) {
+    private static func launch(_ link: URL) {
         UIApplication.shared.open(link, options: [:]) { opened in
             guard !opened else { return }
             // Without the Shortcuts app, fall back to opening SideStore directly.
-            Task { @MainActor in link == Renewal.url ? showMissingSideStore() : open(Renewal.url) }
+            Task { @MainActor in link == Renewal.url ? showMissingSideStore() : launch(Renewal.url) }
         }
     }
 
