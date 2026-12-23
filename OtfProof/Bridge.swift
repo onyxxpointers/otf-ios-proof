@@ -158,40 +158,50 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     func userContentController(_ uc: WKUserContentController, didReceive m: WKScriptMessage) {
         let origin = m.frameInfo.securityOrigin
         guard policy.allowsMessage(isMainFrame: m.frameInfo.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port),
-              let dict = m.body as? [String: Any], let cmd = dict["cmd"] as? String else { return }
+              let dict = m.body as? [String: Any], let cmd = PageCommand(message: dict) else { return }
         loaded = true
         switch cmd {
-        case "timerStart":
+        case .timerStart:
             let title = dict["title"] as? String ?? "Training (football or gym)"
             inOrder { await LiveTimer.start(name: title) }
-        case "timerStop":
-            inOrder { await LiveTimer.stop() }
-        case "timerPause":
+        case .timerStop:
+            inOrder {
+                await LiveTimer.stop()
+                RestAlert.cancel()
+            }
+        case .timerPause:
             let at = Date()
             inOrder { await LiveTimer.change { $0.pause(at: at) } }
-        case "timerResume":
+        case .timerResume:
             let at = Date()
             inOrder { await LiveTimer.change { $0.resume(at: at) } }
-        case "waterLog":
+        case .waterLog:
             WidgetState.set("waterMl", (dict["ml"] as? Double) ?? 0)
             WidgetCenter.shared.reloadAllTimelines()
-        case "taskDone":
+        case .taskDone:
             WidgetState.set("topMit", (dict["next"] as? String) ?? "")
             // Empty until the page sends one; the title is used then.
             WidgetState.set("topMitId", (dict["nextId"] as? String) ?? "")
             WidgetCenter.shared.reloadAllTimelines()
-        case "moneyLine":
+        case .moneyLine:
             WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")
             WidgetCenter.shared.reloadAllTimelines()
-        case "restStart":
-            let secs = (dict["secs"] as? Double) ?? 90
-            Task { await LiveTimer.setRest(Date().addingTimeInterval(secs)) }
-            scheduleRestNotification(in: secs)
-        case "restAdjust":
+        case .restStart:
+            let end = Date().addingTimeInterval((dict["secs"] as? Double) ?? 90)
+            inOrder {
+                await LiveTimer.setRest(end)
+                RestAlert.schedule(end: end)
+            }
+        case .restAdjust:
             adjustRest((dict["d"] as? Double) ?? 15)
-        case "moneyMoved":
+        case .restSkip:
+            inOrder {
+                await LiveTimer.setRest(nil)
+                RestAlert.cancel()
+            }
+        case .moneyMoved:
             scheduleMoneyNotification(line: dict["line"] as? String ?? "Money moved")
-        case "storePasscode":
+        case .storePasscode:
             if let p = dict["pw"] as? String, !p.isEmpty {
                 OtfFace.savePasscode(p)
                 evaluate("(JSON.parse(localStorage.getItem('otfSync')||'null')||{}).code||''") { [weak self] value in
@@ -201,13 +211,14 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
                     self?.syncAll(urgent: true)
                 }
             }
-        case "faceNow":
+        case .faceNow:
             unlock()
-        case "profileInfo":
+        case .profileInfo:
             sendProfile()
-        case "renew":
-            RenewalCenter.requestRenew()
-        default: break
+        case .renew:
+            RenewalPromptModel.shared.open()
+        case .icons:
+            RenewalPromptModel.shared.open(icons: true)
         }
     }
 
@@ -221,20 +232,14 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     private func adjustRest(_ delta: Double) {
-        Task { await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(delta))) }
+        inOrder {
+            let end = max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(delta))
+            await LiveTimer.setRest(end)
+            RestAlert.schedule(end: end)
+        }
     }
 
     // MARK: notifications
-
-    private func scheduleRestNotification(in secs: Double) {
-        let c = UNMutableNotificationContent()
-        c.title = "Resting"
-        c.body = "Tap the buttons right here, no app needed."
-        c.categoryIdentifier = "REST"
-        c.sound = .default
-        let req = UNNotificationRequest(identifier: "rest-\(Int(Date().timeIntervalSince1970))", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, secs), repeats: false))
-        UNUserNotificationCenter.current().add(req)
-    }
 
     private func scheduleMoneyNotification(line: String) {
         let c = UNMutableNotificationContent()
@@ -277,5 +282,25 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case "DONETASK": await Commands.issue(.markDone)
         default: break
         }
+    }
+}
+
+/// The one "rest is over" notification: moved or removed with the rest it belongs to.
+enum RestAlert {
+    static let id = "rest"
+
+    static func schedule(end: Date) {
+        let c = UNMutableNotificationContent()
+        c.title = "Resting"
+        c.body = "Tap the buttons right here, no app needed."
+        c.categoryIdentifier = "REST"
+        c.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+    }
+
+    static func cancel() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     }
 }

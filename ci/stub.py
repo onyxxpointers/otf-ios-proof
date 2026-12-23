@@ -9,7 +9,7 @@ MODE = {"cmd": 404}
 
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <body style="font:20px sans-serif;padding-top:80px">
-<h1>stub dashboard</h1><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
+<h1>stub dashboard</h1><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
 <script>
 let n = 0;
 localStorage.removeItem('otfSync');

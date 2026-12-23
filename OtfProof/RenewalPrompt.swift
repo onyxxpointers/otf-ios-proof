@@ -5,6 +5,10 @@ import SwiftUI
 final class RenewalPromptModel: ObservableObject {
     static let shared = RenewalPromptModel()
     @Published var shown = false
+    /// A reminder, as opposed to the screen opened by hand.
+    @Published var due = false
+    @Published var showIcons = false
+    private var opened = false
     @Published var sentence: String?
     @Published var reminders = ""
 
@@ -12,15 +16,29 @@ final class RenewalPromptModel: ObservableObject {
         let state = RenewalCenter.state
         let expiry = state.reminderDeadline
         sentence = state == .unsigned ? nil : state.sentence()
-        shown = RenewalSchedule.promptDue(expiry: expiry, now: Date(), snoozedUntil: RenewalCenter.snoozedUntil)
+        due = RenewalSchedule.promptDue(expiry: expiry, now: Date(), snoozedUntil: RenewalCenter.snoozedUntil)
+        shown = due || opened
         await RenewalCenter.refresh()
         let count = await RenewalCenter.scheduler.count()
         let next = await RenewalCenter.scheduler.nextDate()
         reminders = next.map { "\(count) silent reminders set, next \($0.formatted(.dateTime.weekday(.abbreviated).hour().minute()))" } ?? "No further reminders set"
     }
 
-    func snooze() {
+    /// From the web page's buttons, at any time.
+    func open(icons: Bool = false) {
+        opened = true
+        shown = true
+        showIcons = icons
+        Task { await update() }
+    }
+
+    func close() {
+        opened = false
         shown = false
+    }
+
+    func snooze() {
+        close()
         Task { await RenewalCenter.snooze() }
     }
 }
@@ -32,7 +50,8 @@ struct RenewalPromptView: View {
     var body: some View {
         VStack(spacing: 20) {
             Spacer()
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64)).foregroundStyle(.orange)
+            Image(systemName: model.due ? "exclamationmark.triangle.fill" : "arrow.clockwise.circle")
+                .font(.system(size: 64)).foregroundStyle(model.due ? Color.orange : Color.accentColor)
             Text("Renew OTF").font(.largeTitle.bold())
             if let sentence = model.sentence {
                 Text(sentence).font(.title3).multilineTextAlignment(.center)
@@ -40,15 +59,24 @@ struct RenewalPromptView: View {
             Text(Renewal.requirement).font(.headline).multilineTextAlignment(.center)
             Toggle("I made the \"\(Renewal.shortcutName)\" shortcut", isOn: $useShortcut)
                 .font(.footnote)
+            Text("For nightly renewing, put \"Renewal done\" after SideStore's \"Refresh All Apps\" in your shortcut.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text(model.reminders).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("renewal-status")
+            Button("App icon") { model.showIcons = true }.font(.footnote)
             Spacer()
             Button { RenewalCenter.requestRenew() } label: { Text("Renew now").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)
-            Button { model.snooze() } label: { Text("Snooze 3 hours").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered)
+            if model.due {
+                Button { model.snooze() } label: { Text("Snooze 3 hours").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            } else {
+                Button { model.close() } label: { Text("Close").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+            }
         }
         .controlSize(.large)
         .padding(32)
         .interactiveDismissDisabled()
+        .sheet(isPresented: $model.showIcons) { IconPicker() }
     }
 }

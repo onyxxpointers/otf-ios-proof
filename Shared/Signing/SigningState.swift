@@ -12,6 +12,9 @@ struct SigningRecord: Codable, Equatable {
     var reportedAt: Date?
     /// The person said a renewal finished; no date came with it.
     var confirmedAt: Date?
+    /// The "Renewal done" action ran, after the refresh in the person's shortcut. No date
+    /// came with it either, and the app cannot check it.
+    var shortcutAt: Date?
 
     static let key = "signingRecord"
     /// A free Apple Account's profile lasts seven days.
@@ -26,11 +29,16 @@ struct SigningRecord: Codable, Equatable {
     }
 }
 
+/// Who said a renewal happened, when nothing gave its end date.
+enum RenewalClaim: Equatable {
+    case person, shortcut
+}
+
 enum SigningState: Equatable {
     /// The end date is known. `renewedAt` is set when a renewal reported it.
     case exact(until: Date, renewedAt: Date?)
-    /// Renewed on a known day; the end date is that day plus seven.
-    case about(until: Date, renewedAt: Date)
+    /// Reported on a known day; the end date is estimated as that day plus seven.
+    case about(until: Date, renewedAt: Date, by: RenewalClaim)
     /// Still running after the last known date, so it was renewed; until when is unknown.
     case renewedSince(Date)
     /// No profile (simulator).
@@ -38,28 +46,29 @@ enum SigningState: Equatable {
 
     static func resolve(bundled: Date?, record: SigningRecord, now: Date) -> SigningState {
         let exact = [bundled, record.reportedUntil].compactMap { $0 }.max()
-        if let confirmed = record.confirmedAt {
-            let until = confirmed.addingTimeInterval(SigningRecord.lifetime)
-            // A known date within a day of the estimate, or later, wins over it.
-            if until > now, exact.map({ $0 < until.addingTimeInterval(-86400) }) ?? true {
-                return .about(until: until, renewedAt: confirmed)
-            }
+        var claims: [(at: Date, by: RenewalClaim)] = []
+        if let date = record.confirmedAt { claims.append((date, .person)) }
+        if let date = record.shortcutAt { claims.append((date, .shortcut)) }
+        let claim = claims.max { $0.at < $1.at }
+        let estimate = claim?.at.addingTimeInterval(SigningRecord.lifetime)
+        // A known date within a day of the estimate, or later, wins over it.
+        if let claim, let estimate, estimate > now, exact.map({ $0 < estimate.addingTimeInterval(-86400) }) ?? true {
+            return .about(until: estimate, renewedAt: claim.at, by: claim.by)
         }
         guard let exact else { return .unsigned }
         if exact > now {
             return .exact(until: exact, renewedAt: exact == record.reportedUntil ? record.reportedAt : nil)
         }
-        let estimate = record.confirmedAt?.addingTimeInterval(SigningRecord.lifetime)
         return .renewedSince(max(exact, estimate ?? exact))
     }
 
     /// The date reminders aim at. Never shown as fact.
     var reminderDeadline: Date? {
         switch self {
-        case .exact(let until, _), .about(let until, _): return until
-        // A renewal made while reminders were showing lasts at least this long.
-        case .renewedSince(let date): return date.addingTimeInterval(4 * 86400)
-        case .unsigned: return nil
+        case .exact(let until, _), .about(let until, _, _): return until
+        // Still running past every known date: renewals work. There is no date to warn
+        // about, and asking on every opening would only be noise.
+        case .renewedSince, .unsigned: return nil
         }
     }
 
@@ -81,8 +90,10 @@ enum SigningState: Equatable {
         case .exact(let until, let renewed):
             if let renewed { return "Renewed \(text(renewed, "dMMM")), good until \(text(until, "EEEdMMMHHmm"))." }
             return "It stops opening \(text(until, "EEEdMMMHHmm"))."
-        case .about(let until, let renewed):
+        case .about(let until, let renewed, .person):
             return "Renewed \(text(renewed, "dMMM")), good until about \(text(until, "dMMM"))."
+        case .about(let until, let renewed, .shortcut):
+            return "Your shortcut reported a renewal on \(text(renewed, "dMMM")), so good until about \(text(until, "dMMM"))."
         case .renewedSince(let date):
             return "Renewed after \(text(date, "dMMM")). The new end date is not known."
         case .unsigned:
@@ -116,6 +127,7 @@ enum RenewalReport {
         out.reportedUntil = until
         out.reportedAt = now
         out.confirmedAt = nil
+        out.shortcutAt = nil
         return out
     }
 }

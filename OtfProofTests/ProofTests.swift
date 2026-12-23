@@ -124,6 +124,29 @@ final class ProofTests: XCTestCase {
     }
 
     /// Answers the real Health permission sheet, then checks what reaches the backend.
+    /// The renewal screen opens any time from the page, and an alternate icon can be set.
+    func test4RenewalScreenFromThePageAndIconSwitch() throws {
+        let app = app(["OTF_SKIP_HEALTH": "1"])
+        app.launch()
+        let open = app.webViews.buttons["Open renewal"]
+        XCTAssertTrue(open.waitForExistence(timeout: 60))
+        open.tap()
+        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Close"].exists)
+        XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
+        app.buttons["App icon"].tap()
+        XCTAssertTrue(app.buttons["Icon 2"].waitForExistence(timeout: 20))
+        app.buttons["Icon 2"].tap()
+        let ok = app.alerts.buttons["OK"]
+        let systemOk = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["OK"]
+        if ok.waitForExistence(timeout: 10) { ok.tap() } else if systemOk.exists { systemOk.tap() }
+        XCTAssertTrue(app.staticTexts["Current: Icon 2"].waitForExistence(timeout: 20), "the icon did not change")
+        attach("icon-picker")
+        app.buttons["Done"].tap()
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+    }
+
     func test2RingChain() throws {
         _ = http("/_mode", ["cmd": 200])
         let app = app(["OTF_RING_TEST": "1"])

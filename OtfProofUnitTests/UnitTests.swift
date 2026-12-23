@@ -258,7 +258,7 @@ final class SigningStateTests: XCTestCase {
 
     func testAConfirmationGivesAnEstimateThatIsSaidToBeOne() {
         let state = SigningState.resolve(bundled: later(1), record: SigningRecord(confirmedAt: now), now: now)
-        XCTAssertEqual(state, .about(until: later(7), renewedAt: now))
+        XCTAssertEqual(state, .about(until: later(7), renewedAt: now, by: .person))
         XCTAssertEqual(say(state), "Renewed 23 Dec, good until about 30 Dec.")
         XCTAssertNil(state.knownExpiry, "an estimate is never reported as the date")
         XCTAssertEqual(state.reminderDeadline, later(7))
@@ -274,7 +274,49 @@ final class SigningStateTests: XCTestCase {
         XCTAssertEqual(state, .renewedSince(later(-1)))
         XCTAssertNil(state.knownExpiry)
         XCTAssertEqual(say(state), "Renewed after 22 Dec. The new end date is not known.")
-        XCTAssertEqual(state.reminderDeadline, later(3))
+        XCTAssertNil(state.reminderDeadline)
+    }
+
+    func testAShortcutReportIsSaidToBeOne() {
+        let state = SigningState.resolve(bundled: later(1), record: SigningRecord(shortcutAt: now), now: now)
+        XCTAssertEqual(state, .about(until: later(7), renewedAt: now, by: .shortcut))
+        XCTAssertEqual(say(state), "Your shortcut reported a renewal on 23 Dec, so good until about 30 Dec.")
+        XCTAssertNil(state.knownExpiry)
+    }
+
+    func testTheNewerClaimCounts() {
+        let record = SigningRecord(confirmedAt: later(-3), shortcutAt: later(-1))
+        XCTAssertEqual(SigningState.resolve(bundled: later(-4), record: record, now: now),
+                       .about(until: later(6), renewedAt: later(-1), by: .shortcut))
+    }
+
+    /// A month of nightly renewals never brings up a reminder, although the bundle's date is long past.
+    func testNightlyReportsKeepTheAppQuiet() {
+        let installed = later(7)
+        for night in 1...30 {
+            let at = later(Double(night))
+            let state = SigningState.resolve(bundled: installed, record: SigningRecord(shortcutAt: at), now: at.addingTimeInterval(3600))
+            XCTAssertFalse(RenewalSchedule.promptDue(expiry: state.reminderDeadline, now: at.addingTimeInterval(3600), snoozedUntil: nil), "night \(night)")
+        }
+    }
+
+    func testWhenReportsStopTheWarningStartsThreeDaysBeforeTheEnd() {
+        let record = SigningRecord(shortcutAt: now)
+        func due(_ days: Double) -> Bool {
+            let state = SigningState.resolve(bundled: later(-20), record: record, now: later(days))
+            return RenewalSchedule.promptDue(expiry: state.reminderDeadline, now: later(days), snoozedUntil: nil)
+        }
+        XCTAssertFalse(due(3.9))
+        XCTAssertTrue(due(4.1))
+        XCTAssertTrue(due(6.9))
+        // Still running after that: it was renewed after all.
+        XCTAssertFalse(due(7.1))
+    }
+
+    func testOldRecordsStillDecode() throws {
+        let old = try JSONDecoder().decode(SigningRecord.self, from: Data("{\"confirmedAt\":0}".utf8))
+        XCTAssertNil(old.shortcutAt)
+        XCTAssertNotNil(old.confirmedAt)
     }
 
     func testNoProfileMeansNoDate() {
@@ -665,5 +707,25 @@ final class CommandQueueTests: XCTestCase {
         XCTAssertEqual(q.all().count, 1)
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         XCTAssertTrue(names.contains { $0.contains("corrupt") })
+    }
+}
+
+final class PageTests: XCTestCase {
+    func testEveryMessageThePageSendsIsUnderstood() {
+        for name in ["timerStart", "timerStop", "timerPause", "timerResume", "restStart", "restAdjust", "restSkip",
+                     "waterLog", "taskDone", "moneyLine", "moneyMoved", "storePasscode", "faceNow", "profileInfo", "renew"] {
+            XCTAssertNotNil(PageCommand(message: ["cmd": name]), name)
+        }
+        XCTAssertNil(PageCommand(message: ["cmd": "nope"]))
+        XCTAssertNil(PageCommand(message: [:]))
+    }
+
+    func testIconChoices() {
+        XCTAssertEqual(IconChoice.all.count, 7)
+        XCTAssertNil(IconChoice.all[0].name)
+        XCTAssertEqual(Set(IconChoice.all.map(\.id)).count, 7)
+        XCTAssertEqual(IconChoice.all[2].preview, "PreviewAppIconAlt2")
+        XCTAssertEqual(IconChoice.label(for: "AppIconAlt3"), "Icon 3")
+        XCTAssertEqual(IconChoice.label(for: nil), "Main")
     }
 }

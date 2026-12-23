@@ -68,6 +68,17 @@ enum RenewalCenter {
         _ = try? Activity<RenewalAttrs>.request(attributes: RenewalAttrs(), content: content, pushType: nil)
     }
 
+    /// Runs in the background, also with the phone locked.
+    static func recordShortcutReport() async -> String {
+        var record = SigningRecord.load()
+        record.shortcutAt = Date()
+        record.save()
+        UserDefaults.standard.removeObject(forKey: snoozeKey)
+        await refresh()
+        renewed()
+        return state.sentence()
+    }
+
     static func handle(_ url: URL) {
         if url.scheme == RenewalAttrs.renewLink.scheme, url.host == RenewalAttrs.renewLink.host { return requestRenew() }
         guard let record = RenewalReport.apply(url, to: .load(), now: Date()) else { return }
@@ -132,8 +143,10 @@ enum RenewalCenter {
         try? await Task.sleep(for: .seconds(2))
         guard UserDefaults.standard.object(forKey: pendingKey) != nil else { return }
         UserDefaults.standard.removeObject(forKey: pendingKey)
-        let reportsByItself = UserDefaults.standard.bool(forKey: Renewal.useShortcutKey) && SigningRecord.load().reportedAt != nil
-        guard !reportsByItself else { return }
+        let record = SigningRecord.load()
+        let reportedSince = [record.reportedAt, record.shortcutAt].contains { $0.map { $0 > started } ?? false }
+        let reportsByItself = UserDefaults.standard.bool(forKey: Renewal.useShortcutKey) && record.reportedAt != nil
+        guard !reportedSince, !reportsByItself else { return }
         let alert = UIAlertController(title: "Did the renewal finish?", message: "Say yes only if it said it refreshed OTF.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "No", style: .cancel))
         alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in
