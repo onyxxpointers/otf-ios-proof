@@ -6,6 +6,10 @@
 name: native
 on:
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: counts automatic retries when GitHub assigns no Mac runner
+        default: "1"
   push:
     branches: ["claude/**"]
 permissions: {}
@@ -34,11 +38,15 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     # macos-15 runners were repeatedly never assigned (capacity); macos-26 ones are.
     runs-on: macos-26
+    outputs:
+      started: ${{ steps.started.outputs.started }}
     continue-on-error: true
     timeout-minutes: 75
     permissions:
       contents: read
     steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
@@ -137,3 +145,23 @@ jobs:
           name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
           path: ipa/
           if-no-files-found: warn
+
+  # GitHub sometimes never assigns a Mac runner. Then wait and ask again, a limited number
+  # of times. A new push cancels the wait.
+  retry:
+    needs: mac
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.mac.outputs.started != 'true' && fromJSON(inputs.attempt) < 8 }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    permissions:
+      actions: write
+    steps:
+      - name: wait, then start the next attempt as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          sleep 1800
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/native.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f "inputs[attempt]=$((ATTEMPT + 1))"
