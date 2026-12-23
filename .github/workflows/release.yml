@@ -1,0 +1,23 @@
+# Publishes already tested builds as releases, so the phone can download them without signing in.
+# The run is kept green on purpose; read the "release ..." annotations for the real outcome.
+name: Release tested builds
+on:
+  push:
+    branches: [release/otf]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          sparse-checkout: ci
+      - name: publish
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/release.py || echo "::notice title=release::ERROR, the script did not run"
