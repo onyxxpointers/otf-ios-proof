@@ -14,7 +14,7 @@ concurrency:
   group: native-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 env:
-  XCODE: /Applications/Xcode_16.4.app
+  XCODE: "26.4"
 jobs:
   dispatch:
     if: github.event_name == 'push'
@@ -32,7 +32,8 @@ jobs:
   # One Mac job: every extra one is another chance of GitHub finding no runner for it.
   mac:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
+    # macos-15 runners were repeatedly never assigned (capacity); macos-26 ones are.
+    runs-on: macos-26
     continue-on-error: true
     timeout-minutes: 75
     permissions:
@@ -52,7 +53,7 @@ jobs:
             OtfSpikeTests
             Shared
       - run: |
-          sudo xcode-select -s "$XCODE" && brew install xcodegen && xcodegen generate
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_"$XCODE"*.app | head -1)" && brew install xcodegen && xcodegen generate
           mkdir -p results ipa
 
       # The IPAs come first: the UI tests below add simulator-only keys to Info.plist.
