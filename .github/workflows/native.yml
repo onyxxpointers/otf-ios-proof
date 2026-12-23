@@ -68,7 +68,7 @@ jobs:
       - name: main IPA
         id: ipa_main
         if: ${{ !cancelled() }}
-        run: ci/package_ipa.sh OtfProof ipa/OtfProof.ipa
+        run: python3 ci/test_otf_renew.py && ci/package_ipa.sh OtfProof ipa/OtfProof.ipa
       - name: spike IPA
         id: ipa_spike
         if: ${{ !cancelled() }}
@@ -85,7 +85,7 @@ jobs:
       - name: unit tests
         id: unit
         if: ${{ !cancelled() }}
-        run: ci/run_tests.sh unit OtfProofUnit 53
+        run: ci/run_tests.sh unit OtfProofUnit 67
 
       - name: UI tests
         id: ui

@@ -9,11 +9,15 @@ func renewalDeadline(_ expiry: Date?) -> String {
 /// so they never light the screen or interrupt.
 struct SigningNotifications: ReminderBackend {
     private let prefix = "signing-"
+    /// A reminder aimed at an estimated date must not state it.
+    var dateIsKnown: @Sendable () -> Bool = {
+        SigningState.resolve(bundled: ProvisionProfile.load()?.expiration, record: .load(), now: Date()).knownExpiry != nil
+    }
 
     static func content(expiry: Date?) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "App signature expires \(renewalDeadline(expiry))"
-        content.body = "Renew in SideStore, or this app stops opening. \(Renewal.requirement)"
+        content.body = "Open OTF and tap Renew now, or it stops opening. \(Renewal.requirement)"
         content.categoryIdentifier = Renewal.category
         content.threadIdentifier = Renewal.category
         content.sound = nil
@@ -30,7 +34,7 @@ struct SigningNotifications: ReminderBackend {
 
     func schedule(_ uuid: UUID, at date: Date, expiry: Date?) async throws {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
-        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(uuid), content: Self.content(expiry: expiry), trigger: trigger))
+        try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id(uuid), content: Self.content(expiry: dateIsKnown() ? expiry : nil), trigger: trigger))
     }
 
     func cancel(_ uuid: UUID) async {

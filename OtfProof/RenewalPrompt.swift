@@ -5,12 +5,13 @@ import SwiftUI
 final class RenewalPromptModel: ObservableObject {
     static let shared = RenewalPromptModel()
     @Published var shown = false
-    @Published var deadline: Date?
+    @Published var sentence: String?
     @Published var reminders = ""
 
     func update() async {
-        let expiry = RenewalCenter.expiry()
-        deadline = expiry
+        let state = RenewalCenter.state
+        let expiry = state.reminderDeadline
+        sentence = state == .unsigned ? nil : state.sentence()
         shown = RenewalSchedule.promptDue(expiry: expiry, now: Date(), snoozedUntil: RenewalCenter.snoozedUntil)
         await RenewalCenter.refresh()
         let count = await RenewalCenter.scheduler.count()
@@ -33,12 +34,11 @@ struct RenewalPromptView: View {
             Spacer()
             Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 64)).foregroundStyle(.orange)
             Text("Renew OTF").font(.largeTitle.bold())
-            if let deadline = model.deadline {
-                Text("It stops opening \(deadline.formatted(.dateTime.weekday(.wide).day().month().hour().minute())).")
-                    .font(.title3).multilineTextAlignment(.center)
+            if let sentence = model.sentence {
+                Text(sentence).font(.title3).multilineTextAlignment(.center)
             }
             Text(Renewal.requirement).font(.headline).multilineTextAlignment(.center)
-            Toggle("Use my \"\(Renewal.shortcutName)\" shortcut (optional)", isOn: $useShortcut)
+            Toggle("I made the \"\(Renewal.shortcutName)\" shortcut", isOn: $useShortcut)
                 .font(.footnote)
             Text(model.reminders).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("renewal-status")
             Spacer()

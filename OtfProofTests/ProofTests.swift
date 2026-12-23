@@ -109,7 +109,7 @@ final class ProofTests: XCTestCase {
         first.swipeDown(velocity: .fast)
         XCTAssertTrue(first.staticTexts["Renew OTF"].exists, "the sheet cannot be swiped away")
         first.buttons["Renew now"].tap()
-        XCTAssertTrue(first.alerts["SideStore is not installed"].waitForExistence(timeout: 20))
+        XCTAssertTrue(first.alerts["Renewing is not set up"].waitForExistence(timeout: 20))
         attach("sidestore-missing")
         first.alerts.buttons["OK"].tap()
         first.buttons["Snooze 3 hours"].tap()

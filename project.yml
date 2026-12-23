@@ -21,6 +21,10 @@ targets:
       properties:
         NSSupportsLiveActivities: YES
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: app.otf.proof
+            CFBundleURLSchemes: [otfrenew]
+        LSApplicationQueriesSchemes: [sidestore]
         NSHealthShareUsageDescription: "OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself."
         NSFaceIDUsageDescription: "OTF uses Face ID so your dash opens with a glance and no typing."
         UIBackgroundModes:
@@ -90,6 +94,8 @@ targets:
       - path: Shared/AppGroup.swift
       - path: Shared/ProvisionProfile.swift
       - path: Shared/MachOEntitlements.swift
+      - path: Shared/HealthAccess.swift
+      - path: Shared/SpikeVerdict.swift
       - path: Shared/Signing
         excludes: ["RenewalCardWidget.swift"]
     info:
@@ -98,6 +104,7 @@ targets:
         CFBundleDisplayName: OTF Spike
         NSSupportsLiveActivities: YES
         UILaunchScreen: {}
+        LSApplicationQueriesSchemes: [sidestore]
         NSHealthShareUsageDescription: "Signing test: reads today's step count and shows it on screen only."
     settings:
       base:

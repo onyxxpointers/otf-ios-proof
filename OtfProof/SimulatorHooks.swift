@@ -13,7 +13,7 @@ enum SimulatorHooks {
         let env = ProcessInfo.processInfo.environment
         // A test-provided expiry, or none.
         let expiry = env["OTF_TEST_EXPIRY_HOURS"].flatMap(Double.init).map { Date().addingTimeInterval($0 * 3600) }
-        RenewalCenter.expiry = { expiry }
+        RenewalCenter.bundledExpiry = { expiry }
         if env["OTF_TEST_RESET_REMINDERS"] == "1" {
             UserDefaults.standard.removeObject(forKey: RenewalCenter.snoozeKey)
         }

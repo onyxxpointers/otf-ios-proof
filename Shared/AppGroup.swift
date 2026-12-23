@@ -12,6 +12,9 @@ enum AppGroup {
             // The original name, or the original name plus a suffix.
             let derived = usable.filter { $0 == base || $0.hasPrefix(base + ".") }
             if let best = derived.min(by: { ($0.count, $0) < ($1.count, $1) }) { return best }
+            // siboot names it after the app: `group.app.otf.proof.TEAM`.
+            let resigned = "group.app." + base.dropFirst("group.".count) + "."
+            if let best = usable.filter({ $0.hasPrefix(resigned) }).min(by: { ($0.count, $0) < ($1.count, $1) }) { return best }
             // Renamed beyond recognition: only unambiguous if there is exactly one.
             if usable.count == 1 { return usable[0] }
         }

@@ -15,6 +15,8 @@ struct SpikeView: View {
     @State private var activity = "not started"
     @State private var taps = 0
     @State private var card = "not shown"
+    @State private var stepsRead: String?
+    @State private var widgetSaw = false
 
     private func describe(_ dict: [String: Any]?) -> [String] {
         guard let dict else { return ["none found"] }
@@ -24,6 +26,11 @@ struct SpikeView: View {
     var body: some View {
         let profile = ProvisionProfile.load()
         List {
+            Section("Result") {
+                Text(SpikeVerdict.health(signed: HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()), steps: stepsRead))
+                Text(SpikeVerdict.widgetGroup(appCanOpen: Spike.groupAccessible, widgetSawIt: widgetSaw))
+                Text(SpikeVerdict.buttons(taps: taps))
+            }
             Section("Signed entitlements (this binary)") {
                 ForEach(describe(MachOEntitlements.ofRunningExecutable()), id: \.self) { Text($0).font(.caption.monospaced()) }
             }
@@ -49,15 +56,20 @@ struct SpikeView: View {
                 Text("Live Activity: \(activity)")
                 Text("Button taps seen by app: \(taps)")
                 Button("Start Live Activity") { start() }
-                Button("Refresh") { taps = Spike.defaults?.integer(forKey: "taps") ?? 0 }
+                Button("Refresh") { readGroup() }
             }
         }
         .onAppear {
             // The widget shows this value, proving both processes see the same group.
             Spike.defaults?.set(Date().formatted(date: .omitted, time: .standard), forKey: "appWrote")
-            taps = Spike.defaults?.integer(forKey: "taps") ?? 0
+            readGroup()
             WidgetCenter.shared.reloadAllTimelines()
         }
+    }
+
+    private func readGroup() {
+        taps = Spike.defaults?.integer(forKey: "taps") ?? 0
+        widgetSaw = Spike.defaults?.bool(forKey: "widgetSaw") ?? false
     }
 
     private func showCard() {
@@ -79,6 +91,10 @@ struct SpikeView: View {
     }
 
     private func readSteps() async {
+        guard HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()) else {
+            steps = "not signed for HealthKit"
+            return
+        }
         let store = HKHealthStore()
         let type = HKQuantityType(.stepCount)
         do {
@@ -89,8 +105,10 @@ struct SpikeView: View {
                 options: .cumulativeSum)
             let total = try await query.result(for: store)?.sumQuantity()?.doubleValue(for: .count())
             steps = total.map { String(Int($0)) } ?? "no data (or read denied)"
+            stepsRead = total.map { String(Int($0)) } ?? ""
         } catch {
             steps = "error: \(error.localizedDescription)"
+            stepsRead = ""
         }
     }
 }

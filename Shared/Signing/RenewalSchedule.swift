@@ -9,7 +9,6 @@ enum Renewal {
     static let shortcutName = "Renew OTF"
     static let shortcutURL = URL(string: "shortcuts://run-shortcut?name=Renew%20OTF")!
     static let useShortcutKey = "renewalUsesShortcut"
-    static func link(useShortcut: Bool) -> URL { useShortcut ? shortcutURL : url }
     static let requirement = "Wi-Fi and WireGuard must be on."
     static let category = "EXPIRY"
     static let renewAction = "RENEW"

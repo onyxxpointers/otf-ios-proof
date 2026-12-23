@@ -7,7 +7,13 @@ import ActivityKit
 @MainActor
 enum RenewalCenter {
     /// Replaced by simulator tests, where there is no provisioning profile.
-    static var expiry: () -> Date? = { ProvisionProfile.load()?.expiration }
+    static var bundledExpiry: () -> Date? = { ProvisionProfile.load()?.expiration }
+    static var state: SigningState { SigningState.resolve(bundled: bundledExpiry(), record: .load(), now: Date()) }
+    /// What reminders aim at; an estimate when the real date is not known.
+    static func expiry() -> Date? { state.reminderDeadline }
+    /// Called after a renewal is reported or confirmed.
+    static var renewed: () -> Void = {}
+    private static let pendingKey = "renewalStartedAt"
     /// Set by an app that has other Live Activities which must take priority.
     static var isBusy: () -> Bool = { false }
     static let snoozeKey = "renewalSnoozedUntil"
@@ -46,7 +52,7 @@ enum RenewalCenter {
             return await endCard()
         }
         let windowEnd = Calendar.current.date(bySettingHour: RenewalSchedule.quietFrom, minute: 0, second: 0, of: now)
-        let content = ActivityContent(state: RenewalAttrs.ContentState(deadline: deadline), staleDate: windowEnd, relevanceScore: 0)
+        let content = ActivityContent(state: RenewalAttrs.ContentState(deadline: state.knownExpiry), staleDate: windowEnd, relevanceScore: 0)
         if let card = cards.first(where: { $0.activityState == .active || $0.activityState == .stale }) {
             await card.update(content)
         } else {
@@ -63,29 +69,80 @@ enum RenewalCenter {
     }
 
     static func handle(_ url: URL) {
-        if url.scheme == RenewalAttrs.renewLink.scheme { requestRenew() }
+        if url.scheme == RenewalAttrs.renewLink.scheme, url.host == RenewalAttrs.renewLink.host { return requestRenew() }
+        guard let record = RenewalReport.apply(url, to: .load(), now: Date()) else { return }
+        record.save()
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+        UserDefaults.standard.removeObject(forKey: snoozeKey)
+        whenActive {
+            renewed()
+            Task { @MainActor in
+                // The reminder sheet closes first, or it takes the alert with it.
+                try? await Task.sleep(for: .seconds(1))
+                tell("OTF is renewed", state.sentence())
+            }
+        }
     }
 
     /// Opening another app only works while active, which may be a moment after the tap.
     static func requestRenew() {
+        whenActive { start() }
+    }
+
+    private static func whenActive(_ work: @escaping @MainActor () -> Void) {
         Task { @MainActor in
             for _ in 0..<40 {
-                if UIApplication.shared.applicationState == .active { return openSideStore() }
+                if UIApplication.shared.applicationState == .active { return work() }
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
     }
 
-    private static func openSideStore() {
-        launch(Renewal.link(useShortcut: UserDefaults.standard.bool(forKey: Renewal.useShortcutKey)))
+    private static var sideStoreInstalled: Bool { UIApplication.shared.canOpenURL(Renewal.url) }
+
+    private static func start() {
+        switch RenewRoute.choose(shortcutSetUp: UserDefaults.standard.bool(forKey: Renewal.useShortcutKey),
+                                 sideStoreInstalled: sideStoreInstalled) {
+        case .shortcut: launch(Renewal.shortcutURL)
+        case .sideStore: launch(Renewal.url)
+        case .unavailable: tell("Renewing is not set up", RenewRoute.unavailableLine)
+        }
     }
 
     private static func launch(_ link: URL) {
         UIApplication.shared.open(link, options: [:]) { opened in
-            guard !opened else { return }
-            // Without the Shortcuts app, fall back to opening SideStore directly.
-            Task { @MainActor in link == Renewal.url ? showMissingSideStore() : launch(Renewal.url) }
+            Task { @MainActor in
+                if opened {
+                    UserDefaults.standard.set(Date(), forKey: pendingKey)
+                } else if link != Renewal.url, sideStoreInstalled {
+                    launch(Renewal.url)
+                } else {
+                    tell("Renewing is not set up", RenewRoute.unavailableLine)
+                }
+            }
         }
+    }
+
+    /// SideStore and a plain `siboot refresh` shortcut report nothing back, so after one of
+    /// them the person is asked. Not once a renewal has reported by itself.
+    static func askAboutStartedRenewal() async {
+        guard let started = UserDefaults.standard.object(forKey: pendingKey) as? Date,
+              Date().timeIntervalSince(started) > 5 else { return }
+        // A report may be arriving with this very activation.
+        try? await Task.sleep(for: .seconds(2))
+        guard UserDefaults.standard.object(forKey: pendingKey) != nil else { return }
+        UserDefaults.standard.removeObject(forKey: pendingKey)
+        guard SigningRecord.load().reportedAt == nil else { return }
+        let alert = UIAlertController(title: "Did the renewal finish?", message: "Say yes only if it said it refreshed OTF.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "No", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in
+            var record = SigningRecord.load()
+            record.confirmedAt = Date()
+            record.save()
+            UserDefaults.standard.removeObject(forKey: snoozeKey)
+            renewed()
+        })
+        topController()?.present(alert, animated: true)
     }
 
     private static func topController() -> UIViewController? {
@@ -95,10 +152,8 @@ enum RenewalCenter {
         return top
     }
 
-    private static func showMissingSideStore() {
-        let alert = UIAlertController(title: "SideStore is not installed",
-                                      message: "This app could not open SideStore. Install SideStore on this iPhone, or renew with the tool you installed this app with, before it expires.",
-                                      preferredStyle: .alert)
+    static func tell(_ title: String, _ message: String) {
+        let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
         topController()?.present(alert, animated: true)
     }

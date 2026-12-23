@@ -57,7 +57,8 @@ enum RingSync {
         #if targetEnvironment(simulator)
         if SimulatorHooks.holdsSync { return false }
         #endif
-        guard HKHealthStore.isHealthDataAvailable(), let code = SyncCode.read() else { return false }
+        guard HealthAccess.isSigned(MachOEntitlements.ofRunningExecutable()),
+              HKHealthStore.isHealthDataAvailable(), let code = SyncCode.read() else { return false }
         let store = HKHealthStore()
         do {
             // HealthKit never says whether reads were granted, only whether it still has to ask.

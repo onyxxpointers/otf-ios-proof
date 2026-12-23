@@ -74,6 +74,10 @@ def main(path):
                 failures.append(f"{bid}: entitlement {key} is {ents.get(key) if ents else None}, expected {value}")
         if bid not in EXPECTED:
             failures.append(f"unexpected bundle {bid}")
+        if bid == "app.otf.proof":
+            schemes = [s for t in info.get("CFBundleURLTypes", []) for s in t.get("CFBundleURLSchemes", [])]
+            if "otfrenew" not in schemes or "sidestore" not in info.get("LSApplicationQueriesSchemes", []):
+                failures.append(f"{bid}: renewal URL schemes missing from Info.plist")
         if "NSAppTransportSecurity" in info or "NSHealthUpdateUsageDescription" in info:
             failures.append(f"{bid}: test-only Info.plist key in a device build")
     main_id = seen[0] if seen else ""

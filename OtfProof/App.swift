@@ -55,6 +55,12 @@ final class AppDel: NSObject, UIApplicationDelegate {
         RenewalCenter.install()
         // A workout or timer card always takes priority over the renewal card.
         RenewalCenter.isBusy = { SharedStore.timer().running }
+        RenewalCenter.renewed = {
+            Task {
+                await RenewalPromptModel.shared.update()
+                Bridge.shared.sendProfile()
+            }
+        }
         #if targetEnvironment(simulator)
         SimulatorHooks.run()
         #endif

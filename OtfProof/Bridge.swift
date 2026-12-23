@@ -56,8 +56,18 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     private var nativeInfo: [String: Any] {
-        let expiry: Any = RenewalCenter.expiry().map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
-        return ["profileExpiresAt": expiry, "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
+        let state = RenewalCenter.state
+        // Only a known date: an estimate must not be shown as one.
+        let expiry: Any = state.knownExpiry.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
+        return ["profileExpiresAt": expiry, "signing": state.sentence(), "canRenew": true,
+                "health": HealthAccess.isSigned(Bridge.entitlements),
+                "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
+    }
+
+    private static let entitlements = MachOEntitlements.ofRunningExecutable()
+
+    func sendProfile() {
+        evaluate("window.otfNativeProfile && window.otfNativeProfile(\(literal(nativeInfo)))")
     }
 
     private func infoScript() -> String {
@@ -72,9 +82,20 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         openPending()
         Task {
             await RenewalPromptModel.shared.update()
+            await RenewalCenter.askAboutStartedRenewal()
+            tellAboutHealth()
         }
         unlockIfLocked()
         syncAll(urgent: true)
+    }
+
+    /// Once, and only when nothing else is on screen.
+    private func tellAboutHealth() {
+        let key = "healthNoticeShown"
+        guard !HealthAccess.isSigned(Bridge.entitlements), !UserDefaults.standard.bool(forKey: key),
+              !RenewalPromptModel.shared.shown else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        RenewalCenter.tell(HealthAccess.title, HealthAccess.advice)
     }
 
     /// Retries queued commands and syncs Health; both work without the page.
@@ -183,7 +204,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case "faceNow":
             unlock()
         case "profileInfo":
-            evaluate("window.otfNativeProfile && window.otfNativeProfile(\(literal(nativeInfo)))")
+            sendProfile()
+        case "renew":
+            RenewalCenter.requestRenew()
         default: break
         }
     }

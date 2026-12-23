@@ -212,8 +212,8 @@ final class RenewalScheduleTests: XCTestCase {
         XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 12), snoozedUntil: at(8, 14), calendar: cal))
     }
 
-    func testShortcutIsOptionalAndNamed() {
-        XCTAssertEqual(Renewal.link(useShortcut: true).absoluteString, "shortcuts://run-shortcut?name=Renew%20OTF")
+    func testShortcutIsNamed() {
+        XCTAssertEqual(Renewal.shortcutURL.absoluteString, "shortcuts://run-shortcut?name=Renew%20OTF")
         XCTAssertTrue(SigningNotifications.content(expiry: nil).body.contains("WireGuard"))
     }
 
@@ -226,7 +226,118 @@ final class RenewalScheduleTests: XCTestCase {
 
     func testRenewURLUsesSideStoreScheme() {
         XCTAssertEqual(Renewal.url.absoluteString, "sidestore://refresh-all")
-        XCTAssertEqual(Renewal.link(useShortcut: false), Renewal.url)
+    }
+}
+
+final class SigningStateTests: XCTestCase {
+    private let day: TimeInterval = 86400
+    /// 23 Dec 2026 12:00 UTC.
+    private let now = Date(timeIntervalSince1970: 1_798_027_200)
+    private func later(_ days: Double) -> Date { now.addingTimeInterval(days * day) }
+    private func say(_ state: SigningState) -> String {
+        state.sentence(locale: Locale(identifier: "en_GB"), timeZone: TimeZone(identifier: "UTC")!)
+    }
+
+    func testBundledDateIsUsedWhenNothingElseIsKnown() {
+        let state = SigningState.resolve(bundled: later(2), record: SigningRecord(), now: now)
+        XCTAssertEqual(state, .exact(until: later(2), renewedAt: nil))
+        XCTAssertEqual(state.knownExpiry, later(2))
+    }
+
+    func testAReportedDateReplacesTheStaleBundledOne() {
+        let record = SigningRecord(reportedUntil: later(7), reportedAt: now)
+        let state = SigningState.resolve(bundled: later(1), record: record, now: now)
+        XCTAssertEqual(state, .exact(until: later(7), renewedAt: now))
+        XCTAssertTrue(say(state).hasPrefix("Renewed 23 Dec, good until"), say(state))
+    }
+
+    func testAReinstallBeatsAnOlderReport() {
+        let record = SigningRecord(reportedUntil: later(2), reportedAt: later(-5))
+        XCTAssertEqual(SigningState.resolve(bundled: later(7), record: record, now: now), .exact(until: later(7), renewedAt: nil))
+    }
+
+    func testAConfirmationGivesAnEstimateThatIsSaidToBeOne() {
+        let state = SigningState.resolve(bundled: later(1), record: SigningRecord(confirmedAt: now), now: now)
+        XCTAssertEqual(state, .about(until: later(7), renewedAt: now))
+        XCTAssertEqual(say(state), "Renewed 23 Dec, good until about 30 Dec.")
+        XCTAssertNil(state.knownExpiry, "an estimate is never reported as the date")
+        XCTAssertEqual(state.reminderDeadline, later(7))
+    }
+
+    func testAnOldConfirmationDoesNotHideAFreshInstall() {
+        let record = SigningRecord(confirmedAt: later(-0.1))
+        XCTAssertEqual(SigningState.resolve(bundled: later(6.95), record: record, now: now), .exact(until: later(6.95), renewedAt: nil))
+    }
+
+    func testStillRunningPastTheBundledDateMeansRenewedForAnUnknownTime() {
+        let state = SigningState.resolve(bundled: later(-1), record: SigningRecord(), now: now)
+        XCTAssertEqual(state, .renewedSince(later(-1)))
+        XCTAssertNil(state.knownExpiry)
+        XCTAssertEqual(say(state), "Renewed after 22 Dec. The new end date is not known.")
+        XCTAssertEqual(state.reminderDeadline, later(3))
+    }
+
+    func testNoProfileMeansNoDate() {
+        XCTAssertEqual(SigningState.resolve(bundled: nil, record: SigningRecord(), now: now), SigningState.unsigned)
+        XCTAssertNil(SigningState.unsigned.reminderDeadline)
+    }
+
+    func testRecordSurvivesStorage() {
+        let store = UserDefaults(suiteName: "signing-record-test")!
+        store.removePersistentDomain(forName: "signing-record-test")
+        XCTAssertEqual(SigningRecord.load(store), SigningRecord())
+        SigningRecord(reportedUntil: later(7), reportedAt: now).save(store)
+        XCTAssertEqual(SigningRecord.load(store), SigningRecord(reportedUntil: later(7), reportedAt: now))
+    }
+
+    private func report(_ until: Double, host: String = "renewed") -> SigningRecord? {
+        RenewalReport.apply(URL(string: "otfrenew://\(host)?until=\(Int(later(until).timeIntervalSince1970))")!,
+                            to: SigningRecord(confirmedAt: later(-1)), now: now)
+    }
+
+    func testASuccessReportIsRecorded() {
+        let record = report(7)
+        XCTAssertEqual(record?.reportedUntil, later(7))
+        XCTAssertEqual(record?.reportedAt, now)
+        XCTAssertNil(record?.confirmedAt)
+    }
+
+    func testImplausibleReportsAreIgnored() {
+        XCTAssertNil(report(-1), "in the past")
+        XCTAssertNil(report(30), "longer than a free profile lasts")
+        XCTAssertNil(report(7, host: "renew"))
+        XCTAssertNil(RenewalReport.apply(URL(string: "otfrenew://renewed")!, to: SigningRecord(), now: now))
+    }
+
+    func testRenewNowPicksTheRouteThatExists() {
+        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: true, sideStoreInstalled: true), .shortcut)
+        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: true, sideStoreInstalled: false), .shortcut)
+        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: false, sideStoreInstalled: true), .sideStore)
+        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: false, sideStoreInstalled: false), .unavailable)
+    }
+}
+
+final class SignedForTests: XCTestCase {
+    func testHealthNeedsTheEntitlement() {
+        XCTAssertTrue(HealthAccess.isSigned(["com.apple.developer.healthkit": true]))
+        XCTAssertFalse(HealthAccess.isSigned(["com.apple.security.application-groups": ["group.x"]]))
+        XCTAssertTrue(HealthAccess.isSigned(nil))
+    }
+
+    func testSpikeSaysPlainlyWhatWorks() {
+        XCTAssertTrue(SpikeVerdict.health(signed: false, steps: nil).hasPrefix("Health: NOT OK"))
+        XCTAssertEqual(SpikeVerdict.health(signed: true, steps: "41"), "Health: OK. Read 41 steps.")
+        XCTAssertTrue(SpikeVerdict.health(signed: true, steps: "").hasPrefix("Health: NOT OK"))
+        XCTAssertTrue(SpikeVerdict.widgetGroup(appCanOpen: false, widgetSawIt: true).hasPrefix("Widget group: NOT OK"))
+        XCTAssertEqual(SpikeVerdict.widgetGroup(appCanOpen: true, widgetSawIt: true), "Widget group: OK.")
+        XCTAssertEqual(SpikeVerdict.buttons(taps: 1), "Buttons: OK.")
+        XCTAssertNotEqual(SpikeVerdict.buttons(taps: 0), "Buttons: OK.")
+    }
+
+    func testSibootGroupNameIsFoundAmongSeveral() {
+        let groups = ["group.something.else", "group.app.otf.proof.TEAM123456"]
+        XCTAssertEqual(AppGroup.resolve(base: "group.otf.proof", altGroups: [], profileGroups: groups, isAccessible: { _ in true }),
+                       "group.app.otf.proof.TEAM123456")
     }
 }
 

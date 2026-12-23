@@ -10,6 +10,8 @@ struct SpikeProvider: TimelineProvider {
     func placeholder(in context: Context) -> SpikeEntry { SpikeEntry(date: Date()) }
     func getSnapshot(in context: Context, completion: @escaping (SpikeEntry) -> Void) { completion(SpikeEntry(date: Date())) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<SpikeEntry>) -> Void) {
+        // Read back by the app: proof that the widget opened the same group.
+        if Spike.groupAccessible { Spike.defaults?.set(true, forKey: "widgetSaw") }
         completion(Timeline(entries: [SpikeEntry(date: Date())], policy: .never))
     }
 }
