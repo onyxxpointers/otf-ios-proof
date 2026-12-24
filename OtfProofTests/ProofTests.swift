@@ -201,6 +201,36 @@ final class ProofTests: XCTestCase {
         XCTAssertEqual(pending().first?["id"] as? String, "otf.rem.b")
     }
 
+    private func exports() -> [[String: Any]] {
+        requests("/export").compactMap { $0["body"] as? [String: Any] }
+    }
+
+    func test8ThePageCanHandOverAFile() throws {
+        continueAfterFailure = false
+        _ = http("/_mode", ["cmd": 200])
+        let app = app(["OTF_SKIP_HEALTH": "1"])
+        app.launch()
+        let copy = app.webViews.buttons["Copy text"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 60))
+        copy.tap()
+        XCTAssertTrue(poll(20) { exports().contains { $0["how"] != nil } }, "the clipboard never answered")
+        XCTAssertEqual(exports().compactMap { $0["how"] as? String }, ["copied"])
+        app.webViews.buttons["Share a file"].tap()
+        XCTAssertTrue(poll(20) { exports().contains { $0["can"] != nil } })
+        XCTAssertEqual(exports().compactMap { $0["can"] as? Bool }, [true], "the web view will not share a file: \(exports())")
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30), "no share sheet: \(exports())")
+        Thread.sleep(forTimeInterval: 3)
+        attach("share-sheet")
+        let save = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Save to Files")).firstMatch
+        print("EXPORT save-to-files offered: \(save.exists)")
+        // Closing it must come back to the page as a refusal by the person, not as a failure.
+        let close = app.buttons["header.closeButton"].exists ? app.buttons["header.closeButton"] : app.buttons["Close"]
+        if close.exists { close.tap() } else { sheet.swipeDown(velocity: .fast) }
+        XCTAssertTrue(poll(20) { exports().contains { $0["how"] as? String == "AbortError" } }, "closing was not reported: \(exports())")
+        XCTAssertTrue(app.webViews.buttons["Share a file"].isHittable, "the page did not come back")
+    }
+
     private func cards() -> [String]? {
         (requests("/cards").last?["body"] as? [String: Any])?["cards"] as? [String]
     }
