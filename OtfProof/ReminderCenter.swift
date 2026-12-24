@@ -7,6 +7,18 @@ import UserNotifications
 enum ReminderCenter {
     private static let key = "userReminders"
     private static var work: Task<Void, Never>?
+    private static let allowedKey = "userRemindersAllowed"
+
+    /// As last asked, so it is known before the page's first script runs.
+    static var allowed: Bool { UserDefaults.standard.bool(forKey: allowedKey) }
+
+    static var capabilities: [String] { allowed ? [ReminderList.capability] : [] }
+
+    static func checkAllowed() async {
+        let s = await UNUserNotificationCenter.current().notificationSettings()
+        let reaches = ReminderPlan.reaches(s.authorizationStatus, shownIn: [s.alertSetting, s.lockScreenSetting, s.notificationCenterSetting])
+        UserDefaults.standard.set(reaches, forKey: allowedKey)
+    }
 
     static var stored: ReminderList? {
         UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(ReminderList.self, from: $0) }

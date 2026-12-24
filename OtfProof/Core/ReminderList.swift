@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// The reminders the page asks for. The page decides which exist and what they say; the app
 /// keeps the latest list and schedules the nearest of it.
@@ -57,8 +58,15 @@ enum ReminderPlan {
     static let category = "USER_REMINDER"
     /// iOS keeps at most 64 pending requests per app.
     static let systemLimit = 64
-    /// Left free for the rest, money and signing notifications that come and go.
-    static let reserve = 8
+    /// Left free, beyond what is already pending, for the rest and money notifications that
+    /// come and go. Kept small: the next seven days have to fit.
+    static let reserve = 3
+
+    /// Whether a reminder would reach the person: permission, and somewhere to show it. Only
+    /// then may the app tell the page it takes reminders, because the web push then stays away.
+    static func reaches(_ status: UNAuthorizationStatus, shownIn places: [UNNotificationSetting]) -> Bool {
+        (status == .authorized || status == .provisional) && places.contains(.enabled)
+    }
 
     static func room(otherPending: Int) -> Int { max(0, systemLimit - reserve - otherPending) }
 

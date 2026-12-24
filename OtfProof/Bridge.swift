@@ -34,13 +34,17 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         if let web { return web }
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "otfNative")
-        cfg.userContentController.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        cfg.userContentController.addUserScript(WKUserScript(source: timerWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        addUserScripts(cfg.userContentController)
         let w = WKWebView(frame: .zero, configuration: cfg)
         w.navigationDelegate = self
         web = w
         w.load(URLRequest(url: Bridge.startURL))
         return w
+    }
+
+    private func addUserScripts(_ controller: WKUserContentController) {
+        controller.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: timerWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     /// JavaScript only ever runs in the dashboard's own page.
@@ -78,7 +82,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     private func infoScript() -> String {
-        "if (\(originTest)) { window.otfNativeInfo = \(literal(nativeInfo)); window.otfNativeCaps = \(literal([ReminderList.capability])); }"
+        "if (\(originTest)) { window.otfNativeInfo = \(literal(nativeInfo)); window.otfNativeCaps = \(literal(ReminderCenter.capabilities)); }"
     }
 
     /// Every way the page's timer changes, including a copy synced from another device,
@@ -136,7 +140,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
         unlockIfLocked()
         syncAll(urgent: true)
-        ReminderCenter.refill()
+        updateReminderCapability()
         // The page syncs on focus, which returning from the background does not always fire.
         // Without this a session stopped elsewhere stayed until the page's two-minute timer.
         evaluate("window.dispatchEvent(new Event('focus'))")
@@ -167,6 +171,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         commandsChanged()
         unlockIfLocked()
         reconcileTimer()
+        updateReminderCapability()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -279,6 +284,23 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case .reminders:
             guard let list = ReminderList(message: dict, calendar: Calendar(identifier: .gregorian)) else { return }
             ReminderCenter.replace(list)
+        }
+    }
+
+    /// The permission can change in Settings at any time, so it is asked again at every opening
+    /// and page load, and the page is told when it has.
+    func updateReminderCapability() {
+        Task {
+            let before = ReminderCenter.allowed
+            await ReminderCenter.checkAllowed()
+            // So that the next page load starts with the right answer.
+            if before != ReminderCenter.allowed, let controller = web?.configuration.userContentController {
+                controller.removeAllUserScripts()
+                addUserScripts(controller)
+            }
+            let caps = literal(ReminderCenter.capabilities)
+            evaluate("if (JSON.stringify(window.otfNativeCaps) !== \(literal(caps))) { window.otfNativeCaps = \(caps); window.dispatchEvent(new Event('otfNativeCaps')); }")
+            ReminderCenter.refill()
         }
     }
 

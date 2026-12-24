@@ -46,9 +46,9 @@ final class AppDel: NSObject, UIApplicationDelegate {
         let later = UNNotificationAction(identifier: Renewal.snoozeAction, title: "Snooze 3 hours", options: [])
         center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: []), UNNotificationCategory(identifier: Renewal.category, actions: [renew, later], intentIdentifiers: [])])
         #if targetEnvironment(simulator)
-        center.requestAuthorization(options: [.provisional, .sound]) { _, _ in }
+        center.requestAuthorization(options: [.provisional, .sound]) { _, _ in Task { @MainActor in Bridge.shared.updateReminderCapability() } }
         #else
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in Task { @MainActor in Bridge.shared.updateReminderCapability() } }
         #endif
         center.delegate = Bridge.shared
         RingSync.register()

@@ -856,9 +856,16 @@ final class ReminderPlanTests: XCTestCase {
         XCTAssertEqual(plan.map(\.id), ["otf.rem.soon", "otf.rem.mid"])
     }
 
+    func testOnlyAPermissionThatShowsSomethingCounts() {
+        XCTAssertTrue(ReminderPlan.reaches(.authorized, shownIn: [.disabled, .enabled, .disabled]))
+        XCTAssertFalse(ReminderPlan.reaches(.authorized, shownIn: [.disabled, .disabled, .disabled]))
+        XCTAssertFalse(ReminderPlan.reaches(.denied, shownIn: [.enabled, .enabled, .enabled]))
+        XCTAssertFalse(ReminderPlan.reaches(.notDetermined, shownIn: [.enabled]))
+    }
+
     func testRoomLeavesSpaceForTheOtherNotifications() {
-        XCTAssertEqual(ReminderPlan.room(otherPending: 0), 56)
-        XCTAssertEqual(ReminderPlan.room(otherPending: 20), 36)
+        XCTAssertEqual(ReminderPlan.room(otherPending: 0), 61)
+        XCTAssertEqual(ReminderPlan.room(otherPending: 20), 41)
         XCTAssertEqual(ReminderPlan.room(otherPending: 70), 0)
     }
 
