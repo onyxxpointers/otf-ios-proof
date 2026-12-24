@@ -45,34 +45,22 @@ def scan(data, patterns, where="", depth=0):
 
 RELEASES = [
     {
-        "tag": "otf-iphone-2026-12-23",
+        "tag": "otf-iphone-2026-12-24",
         "title": "OTF for iPhone",
-        "run": "51370127399",
-        "commit": "77f60d12dfd3d99adbe7ce841fc0470e59f87915",
-        "artifact": "OTF-IPAs-all-tests-passed",
+        "run": "51495771853",
+        "commit": "6af5b5dbc7f30771e8e212dacd026938426ee635",
+        # The run did not pass as a whole, so CI named the artifact accordingly; see the notes.
+        "artifact": "OTF-IPAs-RUN-HAD-FAILURES-do-not-install",
         "files": {
-            "OtfProof.ipa": "72b653ca99aace6f5ab589d9514ede3a80086e380c02e73ce7fe1a4634e7f248",
-            "OtfSpike.ipa": "5eb31f6e9e4fd51d8ffe717db0c6e516cab2905207c330896b864e798e96d117",
+            "OtfProof.ipa": "84d723679f85a242cb59465e8cf394df928d300a95378c613730aa6a7bf90a29",
+            "OtfSpike.ipa": "77bb439a9bd6b234e138c8a3e10dc7a62aeada7ca7c23af926d0e0955d757736",
         },
         "patterns": {**ALWAYS, **OURS},
-        "notes": "Tested build of commit 77f60d1.\nOtfSpike.ipa is the test app; OtfProof.ipa is the real one.",
+        "notes": "Build of commit 6af5b5d. OtfSpike.ipa is the test app; OtfProof.ipa is the real one.\n"
+                 "Simulator tests: unit 84/84, renewal card 2/2, app 4/5. The failing one switches the app icon "
+                 "in the in-app picker: the app stopped answering the test once iOS began the switch. "
+                 "Not yet tried on a real iPhone.",
         "latest": True,
-    },
-    {
-        "tag": "sidestore-otf-0.7.0-otf.3",
-        "title": "SideStore with HealthKit (unofficial)",
-        "run": "51188230897",
-        "artifact": "SideStore-otf-tests-passed",
-        "files": {
-            "SideStore-0.7.0-otf.3.ipa": "7d5a9b96ab7e94d00e51eafed14db940148344649100f41823c6b34f289dfc4b",
-        },
-        "patterns": ALWAYS,
-        "source": "5ff17f3def0db87547f26ab3591ac1386705de85",
-        "commit": "5ff17f3def0db87547f26ab3591ac1386705de85",
-        "notes": "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0.\n"
-                 "Source: https://github.com/{repo}/tree/5ff17f3def0db87547f26ab3591ac1386705de85 "
-                 "(patches on https://github.com/SideStore/SideStore/commit/452e5f97796e8feae1725e7b15f4b1b0923c8a08)",
-        "latest": False,
     },
 ]
 
