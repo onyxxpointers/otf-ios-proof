@@ -42,23 +42,19 @@ enum SimulatorHooks {
         }
     }
 
-    /// Changes the icon from a chosen situation, so it can be watched without XCTest.
+    /// Changes the icon so it can be watched without XCTest. With "read" it also asks for
+    /// the current name while the system's alert is still unanswered.
     @MainActor
     private static func changeIcon(_ situation: String) async {
         try? await Task.sleep(for: .seconds(6))
-        if situation != "plain" {
-            RenewalPromptModel.shared.open(icons: true)
-            try? await Task.sleep(for: .seconds(4))
-        }
-        if situation == "closed" {
-            RenewalPromptModel.shared.showIcons = false
-            try? await Task.sleep(for: .seconds(1))
-            RenewalPromptModel.shared.close()
-            try? await Task.sleep(for: .seconds(3))
-        }
         IconLog.call("Icon07")
         UIApplication.shared.setAlternateIconName("Icon07") { IconLog.completed($0) }
         IconLog.note("the call returned")
+        guard situation == "read" else { return }
+        try? await Task.sleep(for: .seconds(5))
+        IconLog.note("reading alternateIconName")
+        let name = UIApplication.shared.alternateIconName
+        IconLog.note("read alternateIconName: \(name ?? "main")")
     }
 
     /// Tells the stub which timer cards exist, so a test can see them without the Lock Screen.

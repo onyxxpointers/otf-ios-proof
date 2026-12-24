@@ -4,7 +4,10 @@ import os
 
 struct IconPicker: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var current = UIApplication.shared.alternateIconName
+    /// Never read from the system while a change is in flight: `alternateIconName` waits for
+    /// the change to finish, which waits for the person to answer the system's alert, and it
+    /// does that waiting on the main thread.
+    @State private var current: String?
     @State private var problem: String?
     private let primary = IconChoice.primaryName(info: Bundle.main.infoDictionary ?? [:])
 
@@ -31,18 +34,19 @@ struct IconPicker: View {
             }
             .navigationTitle("App icon")
             .toolbar { Button("Done") { dismiss() } }
+            .onAppear { current = UIApplication.shared.alternateIconName }
         }
     }
 
     private func pick(_ choice: IconChoice) {
         let name = choice.alternateName(primary: primary)
-        guard name != UIApplication.shared.alternateIconName else { return }
+        guard name != current else { return }
         IconLog.call(name)
         UIApplication.shared.setAlternateIconName(name) { error in
             IconLog.completed(error)
             Task { @MainActor in
                 problem = error.map { "The icon did not change: \($0.localizedDescription)" }
-                current = UIApplication.shared.alternateIconName
+                if error == nil { current = name }
             }
         }
     }
@@ -67,7 +71,7 @@ enum IconLog {
         Task { @MainActor in
             for second in 1...20 {
                 try? await Task.sleep(for: .seconds(1))
-                note("main thread alive \(second) s after the call, app state \(app.applicationState.rawValue), icon \(app.alternateIconName ?? "main")")
+                note("main thread alive \(second) s after the call, app state \(app.applicationState.rawValue)")
             }
         }
     }
