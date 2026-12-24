@@ -47,8 +47,9 @@ enum SimulatorHooks {
             Task { @MainActor in
                 while true {
                     await post("beat", ["builds": IconPicker.builds])
-                    // Redraws the renewal screen and, with it, the picker over it.
-                    RenewalPromptModel.shared.redraw += 1
+                    // While the change is pending, under the system's alert, rebuild the picker
+                    // again and again. Not before: the screen is left alone while it opens.
+                    if IconPicker.changing { RenewalPromptModel.shared.redraw += 1 }
                     try? await Task.sleep(for: .milliseconds(500))
                 }
             }

@@ -162,7 +162,10 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
         app.buttons["App icon"].tap()
-        XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
+        let grid = app.buttons["Goal"].waitForExistence(timeout: 20)
+        // What was on screen instead goes into the log, which is all that can be read afterwards.
+        if !grid { print("ICONGRID missing\n\(app.debugDescription)") }
+        XCTAssertTrue(grid, "the icon grid did not open")
         attach("icon-grid")
         app.buttons["Goal"].tap()
         XCTAssertTrue(alive(app), "the main thread froze after the tap")

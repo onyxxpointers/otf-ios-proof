@@ -11,7 +11,7 @@ struct IconPicker: View {
     /// `alternateIconName` must never be read while a change is pending: it waits on the main
     /// thread for the change, which waits for the person to answer the system's alert. Read it
     /// only through `reload()`, never in a property initialiser, which runs on every redraw.
-    @MainActor private static var changing = false
+    @MainActor private(set) static var changing = false
     /// Changed from outside to make SwiftUI rebuild the view; a test does.
     var redraw: Int
     #if targetEnvironment(simulator)
