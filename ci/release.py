@@ -45,24 +45,28 @@ def scan(data, patterns, where="", depth=0):
 
 RELEASES = [
     {
-        "tag": "otf-iphone-2026-12-24",
+        "tag": "otf-iphone-2026-12-24b",
         "title": "OTF for iPhone",
-        "run": "51495771853",
-        "commit": "6af5b5dbc7f30771e8e212dacd026938426ee635",
-        # The run did not pass as a whole, so CI named the artifact accordingly; see the notes.
-        "artifact": "OTF-IPAs-RUN-HAD-FAILURES-do-not-install",
+        "run": "51526594862",
+        "commit": "1b25b812a200048da9b94af33482ed00cad7a3d6",
+        "artifact": "OTF-IPAs-all-tests-passed",
         "files": {
-            "OtfProof.ipa": "84d723679f85a242cb59465e8cf394df928d300a95378c613730aa6a7bf90a29",
-            "OtfSpike.ipa": "77bb439a9bd6b234e138c8a3e10dc7a62aeada7ca7c23af926d0e0955d757736",
+            "OtfProof.ipa": "097120a0045332dc30f2a422aed58889f0addbd842c8c52442f3b1b90a071d35",
+            "OtfSpike.ipa": "eee968d4a0b2ec159c1ba8acc7d8fa493c3ac0485318168b2174562448afe0d9",
         },
         "patterns": {**ALWAYS, **OURS},
-        "notes": "Build of commit 6af5b5d. OtfSpike.ipa is the test app; OtfProof.ipa is the real one.\n"
-                 "Simulator tests: unit 84/84, renewal card 2/2, app 4/5. The failing one switches the app icon "
-                 "in the in-app picker: the app stopped answering the test once iOS began the switch. "
-                 "Not yet tried on a real iPhone.",
+        "notes": "Build of commit 1b25b81. OtfSpike.ipa is the test app; OtfProof.ipa is the real one.\n"
+                 "Simulator tests passed: unit 84/84, app 5/5, renewal card 2/2. Not yet tried on a real iPhone.",
         "latest": True,
     },
 ]
+
+# Older releases that stay downloadable but must say they were replaced. Edited only once
+# the replacement is out.
+REPLACED = {
+    "otf-iphone-2026-12-24": "Replaced by otf-iphone-2026-12-24b, do not install.\n"
+                             "Its in-app icon switch could leave the app not responding in testing.",
+}
 
 
 def run(*args):
@@ -116,6 +120,15 @@ def main():
             result = f"ERROR: {type(e).__name__}: {str(e)[:300]}"
         result = result.replace("%", "%25").replace("\n", " ")
         print(f"::notice title=release {release['tag']}::{result}")
+        if not result.startswith("PUBLISHED"):
+            return
+    for tag, notes in REPLACED.items():
+        try:
+            run("gh", "release", "edit", tag, "-R", REPO, "--notes", notes)
+            result = "notes edited"
+        except subprocess.CalledProcessError as e:
+            result = f"ERROR: {e.stderr.strip()[:300]}".replace("%", "%25").replace("\n", " ")
+        print(f"::notice title=release {tag}::{result}")
 
 
 if __name__ == "__main__":
