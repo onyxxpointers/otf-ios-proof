@@ -4,12 +4,24 @@ import os
 
 struct IconPicker: View {
     @Environment(\.dismiss) private var dismiss
-    /// Never read from the system while a change is in flight: `alternateIconName` waits for
-    /// the change to finish, which waits for the person to answer the system's alert, and it
-    /// does that waiting on the main thread.
     @State private var current: String?
     @State private var problem: String?
     private let primary = IconChoice.primaryName(info: Bundle.main.infoDictionary ?? [:])
+
+    /// `alternateIconName` must never be read while a change is pending: it waits on the main
+    /// thread for the change, which waits for the person to answer the system's alert. Read it
+    /// only through `reload()`, never in a property initialiser, which runs on every redraw.
+    @MainActor private static var changing = false
+    #if targetEnvironment(simulator)
+    /// How often the view was rebuilt, so a test can prove that it was while the alert was up.
+    @MainActor static var builds = 0
+    #endif
+
+    @MainActor init() {
+        #if targetEnvironment(simulator)
+        Self.builds += 1
+        #endif
+    }
 
     var body: some View {
         NavigationStack {
@@ -34,49 +46,28 @@ struct IconPicker: View {
             }
             .navigationTitle("App icon")
             .toolbar { Button("Done") { dismiss() } }
-            .onAppear { current = UIApplication.shared.alternateIconName }
+            .onAppear { reload() }
         }
+    }
+
+    private func reload() {
+        guard !Self.changing else { return }
+        current = UIApplication.shared.alternateIconName
     }
 
     private func pick(_ choice: IconChoice) {
         let name = choice.alternateName(primary: primary)
-        guard name != current else { return }
-        IconLog.call(name)
+        guard !Self.changing, name != current else { return }
+        Self.changing = true
         UIApplication.shared.setAlternateIconName(name) { error in
-            IconLog.completed(error)
+            if let error {
+                Logger(subsystem: "app.otf.proof", category: "icons").error("icon change failed: \(String(describing: error), privacy: .public)")
+            }
             Task { @MainActor in
+                Self.changing = false
                 problem = error.map { "The icon did not change: \($0.localizedDescription)" }
                 if error == nil { current = name }
             }
         }
-    }
-}
-
-/// What the icon change did, for reading in the system log or the console.
-enum IconLog {
-    private static let log = Logger(subsystem: "app.otf.proof", category: "icons")
-
-    static func note(_ line: String) {
-        log.notice("\(line, privacy: .public)")
-        #if targetEnvironment(simulator)
-        FileHandle.standardError.write(Data("ICON \(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(line)\n".utf8))
-        #endif
-    }
-
-    @MainActor static func call(_ name: String?) {
-        let app = UIApplication.shared
-        let scenes = app.connectedScenes.map { String($0.activationState.rawValue) }.joined(separator: ",")
-        note("call \(name ?? "main"): main thread \(Thread.isMainThread), app state \(app.applicationState.rawValue), scene states \(scenes), supported \(app.supportsAlternateIcons)")
-        // Says whether the main thread is still running afterwards.
-        Task { @MainActor in
-            for second in 1...20 {
-                try? await Task.sleep(for: .seconds(1))
-                note("main thread alive \(second) s after the call, app state \(app.applicationState.rawValue)")
-            }
-        }
-    }
-
-    static func completed(_ error: Error?) {
-        note("completion ran, main thread \(Thread.isMainThread), error \(error.map { String(describing: $0) } ?? "none")")
     }
 }

@@ -2,7 +2,7 @@
 import Foundation
 import HealthKit
 import ActivityKit
-import UIKit
+import UserNotifications
 
 /// Test-only behaviour driven by the launch environment. Not compiled into device builds.
 enum SimulatorHooks {
@@ -31,8 +31,27 @@ enum SimulatorHooks {
                 _ = try? await MarkDone().perform()
             }
         }
-        if let situation = env["OTF_ICON_CASE"] {
-            Task { @MainActor in await changeIcon(situation) }
+        if env["OTF_HEARTBEAT"] == "1" {
+            // A blocked main thread ends the app at once, with every thread's stack in the
+            // crash report, instead of leaving the test to wait for minutes.
+            Thread.detachNewThread {
+                Thread.sleep(forTimeInterval: 5)
+                while true {
+                    let answered = DispatchSemaphore(value: 0)
+                    DispatchQueue.main.async { answered.signal() }
+                    if answered.wait(timeout: .now() + 15) == .timedOut { fatalError("main thread did not answer for 15 s") }
+                    Thread.sleep(forTimeInterval: 1)
+                }
+            }
+            // Beats come from the main thread, so they stop when it is blocked.
+            Task { @MainActor in
+                while true {
+                    await post("beat", ["builds": IconPicker.builds])
+                    // Redraws the renewal screen and, with it, the picker over it.
+                    RenewalPromptModel.shared.objectWillChange.send()
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+            }
         }
         if env["OTF_RING_TEST"] == "1" {
             Task { @MainActor in
@@ -42,29 +61,28 @@ enum SimulatorHooks {
         }
     }
 
-    /// Changes the icon so it can be watched without XCTest. With "read" it also asks for
-    /// the current name while the system's alert is still unanswered.
-    @MainActor
-    private static func changeIcon(_ situation: String) async {
-        try? await Task.sleep(for: .seconds(6))
-        IconLog.call("Icon07")
-        UIApplication.shared.setAlternateIconName("Icon07") { IconLog.completed($0) }
-        IconLog.note("the call returned")
-        guard situation == "read" else { return }
-        try? await Task.sleep(for: .seconds(5))
-        IconLog.note("reading alternateIconName")
-        let name = UIApplication.shared.alternateIconName
-        IconLog.note("read alternateIconName: \(name ?? "main")")
-    }
-
     /// Tells the stub which timer cards exist, so a test can see them without the Lock Screen.
     static func reportCards() async {
         let names = Activity<TimerAttrs>.activities
             .filter { $0.activityState == .active || $0.activityState == .stale }
             .map(\.attributes.taskName)
-        var request = URLRequest(url: URL(string: Backend.baseURL + "/cards")!)
+        await post("cards", ["cards": names])
+    }
+
+    /// Tells the stub what the app's own notification requests are.
+    static func reportReminders() async {
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        let rows: [[String: Any]] = pending.filter { $0.identifier.hasPrefix(ReminderPlan.prefix) }.map {
+            ["id": $0.identifier, "title": $0.content.title, "body": $0.content.body, "silent": $0.content.sound == nil,
+             "quiet": $0.content.interruptionLevel != .timeSensitive && $0.content.interruptionLevel != .critical]
+        }
+        await post("pending", ["pending": rows])
+    }
+
+    private static func post(_ path: String, _ body: [String: Any]) async {
+        var request = URLRequest(url: URL(string: Backend.baseURL + "/" + path)!)
         request.httpMethod = "POST"
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["cards": names])
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         _ = try? await URLSession.shared.data(for: request)
     }
 

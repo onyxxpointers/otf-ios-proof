@@ -712,7 +712,7 @@ final class CommandQueueTests: XCTestCase {
 
 final class PageTests: XCTestCase {
     func testEveryMessageThePageSendsIsUnderstood() {
-        for name in ["timerStart", "timerStop", "timerPause", "timerResume", "timerState", "restStart", "restAdjust", "restSkip",
+        for name in ["timerStart", "timerStop", "timerPause", "timerResume", "timerState", "restStart", "restAdjust", "restSkip", "reminders",
                      "waterLog", "taskDone", "moneyLine", "moneyMoved", "storePasscode", "faceNow", "profileInfo", "renew"] {
             XCTAssertNotNil(PageCommand(message: ["cmd": name]), name)
         }
@@ -721,7 +721,6 @@ final class PageTests: XCTestCase {
     }
 
     func testIconChoices() {
-        XCTAssertFalse(IconSwitch.offered, "the icon switch is off unless a build asks for it")
         XCTAssertEqual(IconChoice.all.count, 12)
         XCTAssertEqual(IconChoice.all[1], IconChoice(id: "Icon02", label: "Blue"))
         XCTAssertEqual(IconChoice.all[11].preview, "PreviewIcon12")
@@ -820,5 +819,71 @@ final class TimerReconcileTests: XCTestCase {
 
     func testNothingIsConcludedWithoutThePage() {
         XCTAssertEqual(action(.unreadable), .keep)
+    }
+}
+
+final class ReminderPlanTests: XCTestCase {
+    private func calendar(_ zone: String) -> Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: zone)!
+        return c
+    }
+    private var tallinn: Calendar { calendar("Europe/Tallinn") }
+    private func at(_ month: Int, _ day: Int, _ hour: Int) -> Date {
+        tallinn.date(from: DateComponents(year: 2027, month: month, day: day, hour: hour))!
+    }
+    private func event(_ id: String, _ date: String, _ time: String = "18:00") -> ReminderList.Event {
+        ReminderList.Event(id: id, date: date, time: time, title: nil)
+    }
+
+    func testReadsOnlyAListItUnderstands() {
+        let row: [String: Any] = ["id": "a", "date": "2027-01-05", "time": "18:00", "title": "Blood test"]
+        XCTAssertNil(ReminderList(message: ["events": [row]]))
+        XCTAssertNil(ReminderList(message: ["v": 2, "events": [row]]))
+        XCTAssertNil(ReminderList(message: ["v": 1]))
+        let list = ReminderList(message: ["v": 1, "events": [row, ["id": "b", "date": "5 Jan", "time": "18:00"], ["id": "c", "date": "2027-01-05", "time": "25:00"], 7]])
+        XCTAssertEqual(list?.events.map(\.id), ["a"])
+        XCTAssertEqual(list?.sound, false)
+        XCTAssertNil(list?.events.first?.title, "titles are dropped unless asked for")
+        let shown = ReminderList(message: ["v": 1, "showTitles": true, "sound": true, "events": [row], "evening": ["time": "21:00", "skip": ["2027-01-05"]]])
+        XCTAssertEqual(shown?.events.first?.title, "Blood test")
+        XCTAssertEqual(shown?.sound, true)
+        XCTAssertEqual(shown?.evening, ReminderList.Evening(time: "21:00", skip: ["2027-01-05"]))
+    }
+
+    func testNearestFirstWithinTheLimit() {
+        let list = ReminderList(events: [event("late", "2027-01-09"), event("past", "2027-01-01"), event("soon", "2027-01-05"), event("mid", "2027-01-07")])
+        let plan = ReminderPlan.next(list, now: at(1, 4, 12), calendar: tallinn, limit: 2)
+        XCTAssertEqual(plan.map(\.id), ["user-ev-soon-2027-01-05-18:00", "user-ev-mid-2027-01-07-18:00"])
+        XCTAssertEqual(plan.first?.title, "Event")
+        XCTAssertEqual(plan.first?.body, "At 18:00")
+    }
+
+    func testRoomLeavesSpaceForTheOtherNotifications() {
+        XCTAssertEqual(ReminderPlan.room(otherPending: 0), 56)
+        XCTAssertEqual(ReminderPlan.room(otherPending: 20), 36)
+        XCTAssertEqual(ReminderPlan.room(otherPending: 70), 0)
+    }
+
+    func testEveningSkipsTheDaysAlreadyDone() {
+        let list = ReminderList(evening: .init(time: "21:00", skip: ["2027-01-04"]))
+        let plan = ReminderPlan.next(list, now: at(1, 4, 12), calendar: tallinn, limit: 60)
+        XCTAssertEqual(plan.count, 13)
+        XCTAssertEqual(plan.first?.id, "user-evening-2027-01-05")
+        XCTAssertEqual(plan.first?.title, "Evening check-in")
+    }
+
+    func testTimesStayOnTheWallClockThroughZonesAndClockChanges() {
+        let list = ReminderList(events: [event("a", "2027-03-27"), event("b", "2027-03-29")])
+        for zone in ["Europe/Tallinn", "America/New_York"] {
+            let plan = ReminderPlan.next(list, now: at(3, 1, 12), calendar: calendar(zone), limit: 10)
+            XCTAssertEqual(plan.map { $0.when.hour }, [18, 18])
+            XCTAssertNil(plan.first?.when.timeZone)
+        }
+    }
+
+    func testTheSameEventTwiceIsOneReminder() {
+        let list = ReminderList(events: [event("a", "2027-01-05"), event("a", "2027-01-05")])
+        XCTAssertEqual(ReminderPlan.next(list, now: at(1, 4, 12), calendar: tallinn, limit: 10).count, 1)
     }
 }

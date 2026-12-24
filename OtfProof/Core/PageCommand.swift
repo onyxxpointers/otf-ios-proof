@@ -9,6 +9,7 @@ enum PageCommand: String, CaseIterable {
     case waterLog, taskDone, moneyLine, moneyMoved
     case storePasscode, faceNow, profileInfo
     case renew, icons
+    case reminders
 
     init?(message: [String: Any]) {
         guard let name = message["cmd"] as? String else { return nil }

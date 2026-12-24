@@ -134,10 +134,71 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Renew OTF"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Renew now"].exists)
         XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
-        XCTAssertFalse(app.buttons["App icon"].exists, "the icon switch must not be offered")
+        XCTAssertTrue(app.buttons["App icon"].exists)
         attach("renewal-screen")
         app.buttons["Close"].tap()
         XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+    }
+
+    /// Whether the app's main thread is still running: it sends a beat twice a second. Asked
+    /// this way because XCTest's own lookups take minutes to give up on a blocked app.
+    private func alive(_ app: XCUIApplication) -> Bool {
+        let before = requests("/beat").count
+        if poll(8, { requests("/beat").count >= before + 3 }) { return true }
+        app.terminate()
+        return false
+    }
+
+    private func builds() -> Int {
+        (requests("/beat").last?["body"] as? [String: Any])?["builds"] as? Int ?? 0
+    }
+
+    func test6IconSwitchSurvivesARedrawUnderTheAlert() throws {
+        continueAfterFailure = false
+        _ = http("/_mode", ["cmd": 200])
+        let app = app(["OTF_SKIP_HEALTH": "1", "OTF_HEARTBEAT": "1"])
+        app.launch()
+        let open = app.webViews.buttons["Open renewal"]
+        XCTAssertTrue(open.waitForExistence(timeout: 60))
+        open.tap()
+        app.buttons["App icon"].tap()
+        XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
+        attach("icon-grid")
+        app.buttons["Goal"].tap()
+        XCTAssertTrue(alive(app), "the main thread froze after the tap")
+        let before = builds()
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertTrue(alive(app), "the main thread froze while the alert was up")
+        XCTAssertGreaterThan(builds(), before, "the picker was not rebuilt, so this proves nothing")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let ok = springboard.buttons["OK"]
+        if ok.waitForExistence(timeout: 20) { ok.tap() } else if app.buttons["OK"].exists { app.buttons["OK"].tap() }
+        XCTAssertTrue(app.staticTexts["Current: Goal"].waitForExistence(timeout: 20), "the icon did not change")
+        attach("icon-picker")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["Renew now"].waitForExistence(timeout: 20), "the app no longer answers")
+    }
+
+    private func pending() -> [[String: Any]] {
+        (requests("/pending").last?["body"] as? [String: Any])?["pending"] as? [[String: Any]] ?? []
+    }
+
+    func test7RemindersFollowThePagesList() throws {
+        _ = http("/_mode", ["cmd": 200])
+        let app = app(["OTF_SKIP_HEALTH": "1"])
+        app.launch()
+        let two = app.webViews.buttons["Two reminders"]
+        XCTAssertTrue(two.waitForExistence(timeout: 60))
+        two.tap()
+        XCTAssertTrue(poll(20) { pending().count == 2 }, "not scheduled: \(pending())")
+        for row in pending() {
+            XCTAssertEqual(row["title"] as? String, "Event", "a title reached the Lock Screen without being asked for")
+            XCTAssertEqual(row["silent"] as? Bool, true)
+            XCTAssertEqual(row["quiet"] as? Bool, true)
+        }
+        app.webViews.buttons["One reminder"].tap()
+        XCTAssertTrue(poll(20) { pending().count == 1 }, "the deleted one stayed: \(pending())")
+        XCTAssertTrue((pending().first?["id"] as? String ?? "").hasPrefix("user-ev-b-"))
     }
 
     private func cards() -> [String]? {

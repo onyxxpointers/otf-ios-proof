@@ -39,6 +39,7 @@ targets:
         # The main icon. Every other design in the catalog becomes an alternate.
         ASSETCATALOG_COMPILER_APPICON_NAME: Icon01
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: "YES"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ICON_PICKER"
     dependencies:
       - target: OtfProofWidget
   OtfProofWidget:

@@ -62,6 +62,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         // Only a known date: an estimate must not be shown as one.
         let expiry: Any = state.knownExpiry.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
         return ["profileExpiresAt": expiry, "signing": state.sentence(), "canRenew": true,
+                "reminders": ReminderList.version,
                 "health": HealthAccess.isSigned(Bridge.entitlements),
                 "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
     }
@@ -136,6 +137,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
         unlockIfLocked()
         syncAll(urgent: true)
+        ReminderCenter.refill()
         // The page syncs on focus, which returning from the background does not always fire.
         // Without this a session stopped elsewhere stayed until the page's two-minute timer.
         evaluate("window.dispatchEvent(new Event('focus'))")
@@ -275,7 +277,20 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             RenewalPromptModel.shared.open()
         case .icons:
             RenewalPromptModel.shared.open(icons: true)
+        case .reminders:
+            guard let list = ReminderList(message: dict) else { return }
+            ReminderCenter.replace(list) { [weak self] result in
+                self?.report(result)
+            }
         }
+    }
+
+    private func report(_ result: ReminderCenter.Result) {
+        let until: Any = result.until.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
+        evaluate("window.otfNativeReminders && window.otfNativeReminders(\(literal(["allowed": result.allowed, "scheduled": result.scheduled, "until": until])))")
+        #if targetEnvironment(simulator)
+        Task { await SimulatorHooks.reportReminders() }
+        #endif
     }
 
     /// A task switch sends stop then start back to back; they must not overlap.
@@ -311,6 +326,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
+        if n.request.content.categoryIdentifier == ReminderPlan.category {
+            return n.request.content.sound == nil ? [.banner, .list] : [.banner, .list, .sound]
+        }
         // While the app is open the sheet covers renewal; the reminder only goes to the list.
         [Renewal.category, Renewal.unknownCategory].contains(n.request.content.categoryIdentifier) ? [.list] : [.banner, .sound]
     }
