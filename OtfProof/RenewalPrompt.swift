@@ -8,6 +8,8 @@ final class RenewalPromptModel: ObservableObject {
     /// A reminder, as opposed to the screen opened by hand.
     @Published var due = false
     @Published var showIcons = false
+    /// Only a test changes it, to have the icon picker rebuilt.
+    @Published var redraw = 0
     private var opened = false
     @Published var sentence: String?
     @Published var reminders = ""
@@ -79,6 +81,6 @@ struct RenewalPromptView: View {
         .controlSize(.large)
         .padding(32)
         .interactiveDismissDisabled()
-        .sheet(isPresented: $model.showIcons) { IconPicker() }
+        .sheet(isPresented: $model.showIcons) { IconPicker(redraw: model.redraw) }
     }
 }

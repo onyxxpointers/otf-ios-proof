@@ -12,19 +12,22 @@ struct IconPicker: View {
     /// thread for the change, which waits for the person to answer the system's alert. Read it
     /// only through `reload()`, never in a property initialiser, which runs on every redraw.
     @MainActor private static var changing = false
+    /// Changed from outside to make SwiftUI rebuild the view; a test does.
+    var redraw: Int
     #if targetEnvironment(simulator)
-    /// How often the view was rebuilt, so a test can prove that it was while the alert was up.
+    /// How often the body was rebuilt, so a test can prove that it was while the alert was up.
     @MainActor static var builds = 0
     #endif
 
-    @MainActor init() {
-        #if targetEnvironment(simulator)
-        Self.builds += 1
-        #endif
+    init(redraw: Int = 0) {
+        self.redraw = redraw
     }
 
     var body: some View {
-        NavigationStack {
+        #if targetEnvironment(simulator)
+        let _ = Self.builds += 1
+        #endif
+        return NavigationStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96))], spacing: 20) {
                     ForEach(IconChoice.all) { choice in
