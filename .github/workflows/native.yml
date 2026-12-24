@@ -68,11 +68,11 @@ jobs:
       # The IPAs come first: the UI tests below add simulator-only keys to Info.plist.
       - name: main IPA
         id: ipa_main
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: python3 ci/test_otf_renew.py && ci/package_ipa.sh OtfProof ipa/OtfProof.ipa
       - name: spike IPA
         id: ipa_spike
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: ci/package_ipa.sh OtfSpike ipa/OtfSpike.ipa
 
       - name: boot simulator
@@ -85,12 +85,12 @@ jobs:
 
       - name: unit tests
         id: unit
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: ci/run_tests.sh unit OtfProofUnit 84
 
       - name: UI tests
         id: ui
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: |
           # Lets the test seed Health and reach the local stub. The IPAs are already built.
           plist=OtfProof/Info.plist
@@ -105,7 +105,7 @@ jobs:
 
       - name: renewal card UI tests
         id: card
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: |
           # Nothing left over from the app above on the Lock Screen. Uninstalling removes its
           # notifications and activities; erasing the whole simulator instead forced a second
@@ -115,7 +115,7 @@ jobs:
 
       - name: verdict
         id: verdict
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         env:
           OUTCOMES: >-
             ipa-main=${{ steps.ipa_main.outcome }} ipa-spike=${{ steps.ipa_spike.outcome }}
@@ -123,7 +123,7 @@ jobs:
         run: python3 -I ci/report.py results ipa
 
       - name: collect evidence
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' }}
         run: |
           for r in *.xcresult; do
             xcrun xcresulttool export attachments --path "$r" --output-path "results/${r%.xcresult}" || true
@@ -134,23 +134,23 @@ jobs:
           name: results
           path: results/
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.verdict.outputs.verdict == 'PASS' }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' && steps.verdict.outputs.verdict == 'PASS' }}
         with:
           name: OTF-IPAs-all-tests-passed
           path: ipa/
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && steps.verdict.outputs.verdict != 'PASS' }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') == '' && steps.verdict.outputs.verdict != 'PASS' }}
         with:
           name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
           path: ipa/
           if-no-files-found: warn
 
-      # Last, after the verdict and the uploads, so it can change neither.
+      # Only when ci/INFO_ONLY exists, and then nothing else runs: no verdict, no IPAs.
       - name: icon switch (information only)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && hashFiles('ci/INFO_ONLY') != '' }}
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: ci/icon_info.sh
 
   # GitHub sometimes never assigns a Mac runner. Then wait and ask again, a limited number

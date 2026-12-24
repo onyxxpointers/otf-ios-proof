@@ -31,13 +31,8 @@ enum SimulatorHooks {
                 _ = try? await MarkDone().perform()
             }
         }
-        if env["OTF_ICON_DIRECT"] == "1" {
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(5))
-                let name = UIApplication.shared.alternateIconName == "Icon07" ? "Icon03" : "Icon07"
-                IconLog.call(name)
-                UIApplication.shared.setAlternateIconName(name) { IconLog.completed($0) }
-            }
+        if let situation = env["OTF_ICON_CASE"] {
+            Task { @MainActor in await changeIcon(situation) }
         }
         if env["OTF_RING_TEST"] == "1" {
             Task { @MainActor in
@@ -45,6 +40,25 @@ enum SimulatorHooks {
                 await seedAndSync()
             }
         }
+    }
+
+    /// Changes the icon from a chosen situation, so it can be watched without XCTest.
+    @MainActor
+    private static func changeIcon(_ situation: String) async {
+        try? await Task.sleep(for: .seconds(6))
+        if situation != "plain" {
+            RenewalPromptModel.shared.open(icons: true)
+            try? await Task.sleep(for: .seconds(4))
+        }
+        if situation == "closed" {
+            RenewalPromptModel.shared.showIcons = false
+            try? await Task.sleep(for: .seconds(1))
+            RenewalPromptModel.shared.close()
+            try? await Task.sleep(for: .seconds(3))
+        }
+        IconLog.call("Icon07")
+        UIApplication.shared.setAlternateIconName("Icon07") { IconLog.completed($0) }
+        IconLog.note("the call returned")
     }
 
     /// Tells the stub which timer cards exist, so a test can see them without the Lock Screen.

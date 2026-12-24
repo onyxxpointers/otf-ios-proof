@@ -48,24 +48,31 @@ struct IconPicker: View {
     }
 }
 
-/// What the icon change did, for reading in the system log.
+/// What the icon change did, for reading in the system log or the console.
 enum IconLog {
     private static let log = Logger(subsystem: "app.otf.proof", category: "icons")
+
+    static func note(_ line: String) {
+        log.notice("\(line, privacy: .public)")
+        #if targetEnvironment(simulator)
+        FileHandle.standardError.write(Data("ICON \(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(line)\n".utf8))
+        #endif
+    }
 
     @MainActor static func call(_ name: String?) {
         let app = UIApplication.shared
         let scenes = app.connectedScenes.map { String($0.activationState.rawValue) }.joined(separator: ",")
-        log.info("call \(name ?? "main", privacy: .public): main thread \(Thread.isMainThread), app state \(app.applicationState.rawValue), scene states \(scenes, privacy: .public), supported \(app.supportsAlternateIcons)")
+        note("call \(name ?? "main"): main thread \(Thread.isMainThread), app state \(app.applicationState.rawValue), scene states \(scenes), supported \(app.supportsAlternateIcons)")
         // Says whether the main thread is still running afterwards.
         Task { @MainActor in
             for second in 1...20 {
                 try? await Task.sleep(for: .seconds(1))
-                log.info("main thread alive \(second) s after the call, icon now \(app.alternateIconName ?? "main", privacy: .public)")
+                note("main thread alive \(second) s after the call, app state \(app.applicationState.rawValue), icon \(app.alternateIconName ?? "main")")
             }
         }
     }
 
     static func completed(_ error: Error?) {
-        log.info("completion ran, main thread \(Thread.isMainThread), error \(error.map { String(describing: $0) } ?? "none", privacy: .public)")
+        note("completion ran, main thread \(Thread.isMainThread), error \(error.map { String(describing: $0) } ?? "none")")
     }
 }
