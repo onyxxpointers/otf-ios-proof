@@ -140,15 +140,13 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
         attach("icon-grid")
         app.buttons["Goal"].tap()
-        // iOS answers with its own alert, which XCTest cannot query reliably (the lookup
-        // timed out). Ending the app dismisses it, and a fresh start proves the choice stuck.
-        Thread.sleep(forTimeInterval: 5)
-        app.terminate()
-        app.launch()
-        XCTAssertTrue(open.waitForExistence(timeout: 60))
-        open.tap()
-        app.buttons["App icon"].tap()
-        XCTAssertTrue(app.staticTexts["Current: Goal"].waitForExistence(timeout: 20), "the icon did not change")
+        // iOS answers with an alert of its own. Asking the springboard about it timed out, so only
+        // the app is queried, and a failure says what the picker shows.
+        if !app.staticTexts["Current: Goal"].waitForExistence(timeout: 30) {
+            let shown = app.staticTexts.allElementsBoundByIndex.map(\.label)
+                .filter { $0.hasPrefix("Current") || $0.hasPrefix("The icon") }
+            XCTFail("the icon did not change; the picker says \(shown)")
+        }
         attach("icon-picker")
     }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import os
 
 struct IconPicker: View {
     @Environment(\.dismiss) private var dismiss
@@ -37,6 +38,9 @@ struct IconPicker: View {
         let name = choice.alternateName(primary: primary)
         guard name != UIApplication.shared.alternateIconName else { return }
         UIApplication.shared.setAlternateIconName(name) { error in
+            if let error {
+                Logger(subsystem: "app.otf.proof", category: "icons").error("icon change failed: \(String(describing: error), privacy: .public)")
+            }
             Task { @MainActor in
                 problem = error.map { "The icon did not change: \($0.localizedDescription)" }
                 current = UIApplication.shared.alternateIconName
