@@ -192,13 +192,13 @@ final class ProofTests: XCTestCase {
         two.tap()
         XCTAssertTrue(poll(20) { pending().count == 2 }, "not scheduled: \(pending())")
         for row in pending() {
-            XCTAssertEqual(row["title"] as? String, "Event", "a title reached the Lock Screen without being asked for")
+            XCTAssertEqual(row["body"] as? String, "Starts at 18:00.")
             XCTAssertEqual(row["silent"] as? Bool, true)
             XCTAssertEqual(row["quiet"] as? Bool, true)
         }
         app.webViews.buttons["One reminder"].tap()
         XCTAssertTrue(poll(20) { pending().count == 1 }, "the deleted one stayed: \(pending())")
-        XCTAssertTrue((pending().first?["id"] as? String ?? "").hasPrefix("user-ev-b-"))
+        XCTAssertEqual(pending().first?["id"] as? String, "otf.rem.b")
     }
 
     private func cards() -> [String]? {
