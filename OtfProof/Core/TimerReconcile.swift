@@ -21,7 +21,7 @@ enum PageTimerState: Equatable {
       if (!t || !t.startedAt) return 'none';
       var p = JSON.parse(localStorage.getItem('planner') || 'null');
       var task = p && (p.tasks || []).filter(function (x) { return x.id === t.taskId; })[0];
-      return JSON.stringify({ startedAt: t.startedAt, pausedAt: t.pausedAt || 0, pausedTotal: t.pausedTotal || 0, title: task ? task.title : '' });
+      return JSON.stringify({ startedAt: t.startedAt, pausedAt: t.pausedAt || 0, pausedTotal: t.pausedTotal || 0, title: task ? task.title : (t.title || '') });
     })()
     """
 

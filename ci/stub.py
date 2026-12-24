@@ -20,7 +20,7 @@ function startTimer() {
 // Stands in for a sync on return: another device's change is stored and no message is sent.
 window.addEventListener('focus', async () => {
   const change = (await (await fetch('/_remote')).json()).timer;
-  if (change === 'other') localStorage.setItem('otfTimer', JSON.stringify({taskId: 'b', startedAt: Date.now() - 600000}));
+  if (change === 'other') localStorage.setItem('otfTimer', JSON.stringify({taskId: null, title: 'Second session', startedAt: Date.now() - 600000}));
   if (change === 'none') localStorage.setItem('otfTimer', 'null');
 });
 let n = 0;
