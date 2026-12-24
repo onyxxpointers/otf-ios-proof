@@ -37,14 +37,35 @@ struct IconPicker: View {
     private func pick(_ choice: IconChoice) {
         let name = choice.alternateName(primary: primary)
         guard name != UIApplication.shared.alternateIconName else { return }
+        IconLog.call(name)
         UIApplication.shared.setAlternateIconName(name) { error in
-            if let error {
-                Logger(subsystem: "app.otf.proof", category: "icons").error("icon change failed: \(String(describing: error), privacy: .public)")
-            }
+            IconLog.completed(error)
             Task { @MainActor in
                 problem = error.map { "The icon did not change: \($0.localizedDescription)" }
                 current = UIApplication.shared.alternateIconName
             }
         }
+    }
+}
+
+/// What the icon change did, for reading in the system log.
+enum IconLog {
+    private static let log = Logger(subsystem: "app.otf.proof", category: "icons")
+
+    @MainActor static func call(_ name: String?) {
+        let app = UIApplication.shared
+        let scenes = app.connectedScenes.map { String($0.activationState.rawValue) }.joined(separator: ",")
+        log.info("call \(name ?? "main", privacy: .public): main thread \(Thread.isMainThread), app state \(app.applicationState.rawValue), scene states \(scenes, privacy: .public), supported \(app.supportsAlternateIcons)")
+        // Says whether the main thread is still running afterwards.
+        Task { @MainActor in
+            for second in 1...20 {
+                try? await Task.sleep(for: .seconds(1))
+                log.info("main thread alive \(second) s after the call, icon now \(app.alternateIconName ?? "main", privacy: .public)")
+            }
+        }
+    }
+
+    static func completed(_ error: Error?) {
+        log.info("completion ran, main thread \(Thread.isMainThread), error \(error.map { String(describing: $0) } ?? "none", privacy: .public)")
     }
 }

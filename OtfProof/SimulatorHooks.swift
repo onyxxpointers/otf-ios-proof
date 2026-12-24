@@ -2,6 +2,7 @@
 import Foundation
 import HealthKit
 import ActivityKit
+import UIKit
 
 /// Test-only behaviour driven by the launch environment. Not compiled into device builds.
 enum SimulatorHooks {
@@ -28,6 +29,14 @@ enum SimulatorHooks {
                 _ = try? await LogGlass().perform()
                 WidgetState.set("topMit", "Stub task")
                 _ = try? await MarkDone().perform()
+            }
+        }
+        if env["OTF_ICON_DIRECT"] == "1" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(5))
+                let name = UIApplication.shared.alternateIconName == "Icon07" ? "Icon03" : "Icon07"
+                IconLog.call(name)
+                UIApplication.shared.setAlternateIconName(name) { IconLog.completed($0) }
             }
         }
         if env["OTF_RING_TEST"] == "1" {

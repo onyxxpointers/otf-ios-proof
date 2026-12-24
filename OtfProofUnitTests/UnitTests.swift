@@ -721,6 +721,7 @@ final class PageTests: XCTestCase {
     }
 
     func testIconChoices() {
+        XCTAssertFalse(IconSwitch.offered, "the icon switch is off unless a build asks for it")
         XCTAssertEqual(IconChoice.all.count, 12)
         XCTAssertEqual(IconChoice.all[1], IconChoice(id: "Icon02", label: "Blue"))
         XCTAssertEqual(IconChoice.all[11].preview, "PreviewIcon12")

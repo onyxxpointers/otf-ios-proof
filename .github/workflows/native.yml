@@ -101,7 +101,7 @@ jobs:
           curl -fsS --retry 60 --retry-delay 1 --retry-connrefused http://127.0.0.1:8787/_log
           code="test-$(uuidgen)"
           export TEST_RUNNER_OTF_TEST_SYNC_CODE="$code"
-          ci/run_tests.sh ui OtfProof 5
+          ci/run_tests.sh ui OtfProof 5 -skip-testing:OtfProofTests/IconSwitchInfoTests
 
       - name: renewal card UI tests
         id: card
@@ -145,6 +145,13 @@ jobs:
           name: OTF-IPAs-RUN-HAD-FAILURES-do-not-install
           path: ipa/
           if-no-files-found: warn
+
+      # Last, after the verdict and the uploads, so it can change neither.
+      - name: icon switch (information only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: ci/icon_info.sh
 
   # GitHub sometimes never assigns a Mac runner. Then wait and ask again, a limited number
   # of times. A new push cancels the wait.

@@ -125,29 +125,19 @@ final class ProofTests: XCTestCase {
 
     /// Answers the real Health permission sheet, then checks what reaches the backend.
     /// The renewal screen opens any time from the page, and an alternate icon can be set.
-    func test4RenewalScreenFromThePageAndIconSwitch() throws {
+    func test4RenewalScreenFromThePage() throws {
         let app = app(["OTF_SKIP_HEALTH": "1"])
         app.launch()
         let open = app.webViews.buttons["Open renewal"]
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
         XCTAssertTrue(app.staticTexts["Renew OTF"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Renew now"].exists)
         XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
+        XCTAssertFalse(app.buttons["App icon"].exists, "the icon switch must not be offered")
+        attach("renewal-screen")
         app.buttons["Close"].tap()
         XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
-        open.tap()
-        app.buttons["App icon"].tap()
-        XCTAssertTrue(app.buttons["Goal"].waitForExistence(timeout: 20))
-        attach("icon-grid")
-        app.buttons["Goal"].tap()
-        // iOS answers with an alert of its own. Asking the springboard about it timed out, so only
-        // the app is queried, and a failure says what the picker shows.
-        if !app.staticTexts["Current: Goal"].waitForExistence(timeout: 30) {
-            let shown = app.staticTexts.allElementsBoundByIndex.map(\.label)
-                .filter { $0.hasPrefix("Current") || $0.hasPrefix("The icon") }
-            XCTFail("the icon did not change; the picker says \(shown)")
-        }
-        attach("icon-picker")
     }
 
     private func cards() -> [String]? {

@@ -28,7 +28,7 @@ final class RenewalPromptModel: ObservableObject {
     func open(icons: Bool = false) {
         opened = true
         shown = true
-        showIcons = icons
+        showIcons = icons && IconSwitch.offered
         Task { await update() }
     }
 
@@ -62,7 +62,9 @@ struct RenewalPromptView: View {
             Text("For nightly renewing, put \"Renewal done\" after SideStore's \"Refresh All Apps\" in your shortcut.")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text(model.reminders).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("renewal-status")
-            Button("App icon") { model.showIcons = true }.font(.footnote)
+            if IconSwitch.offered {
+                Button("App icon") { model.showIcons = true }.font(.footnote)
+            }
             Spacer()
             Button { RenewalCenter.requestRenew() } label: { Text("Renew now").frame(maxWidth: .infinity) }
                 .buttonStyle(.borderedProminent)

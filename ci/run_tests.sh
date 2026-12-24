@@ -1,11 +1,11 @@
 #!/bin/bash
-# usage: run_tests.sh <name> <scheme> <minimum executed>   (simulator id in $UDID)
+# usage: run_tests.sh <name> <scheme> <minimum executed> [xcodebuild options]   (simulator id in $UDID)
 # Fails if xcodebuild fails, or fewer tests than the minimum ran, or any did not pass.
 set -uo pipefail
 name=$1
 xcodebuild test -project OtfProof.xcodeproj -scheme "$2" -destination "id=$UDID" \
   -derivedDataPath build -resultBundlePath "$name.xcresult" -parallel-testing-enabled NO \
-  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- "${@:4}"
 build=$?
 ci/test_count.py "$name.xcresult" "${GITHUB_STEP_SUMMARY:-/dev/null}" "$3"
 count=$?

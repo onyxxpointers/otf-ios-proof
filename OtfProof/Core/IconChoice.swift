@@ -1,5 +1,19 @@
 import Foundation
 
+/// Changing the icon from inside the app is left out of the app the owner gets: in testing
+/// the app stopped responding once the change began. Build with ICON_PICKER to offer it.
+enum IconSwitch {
+    static var offered: Bool {
+        #if ICON_PICKER
+        return true
+        #elseif targetEnvironment(simulator)
+        return ProcessInfo.processInfo.environment["OTF_ICON_PICKER"] == "1"
+        #else
+        return false
+        #endif
+    }
+}
+
 /// The designs in the asset catalog. Which one is the main icon is decided at build time
 /// (project.yml) and read back from Info.plist.
 struct IconChoice: Identifiable, Equatable {
