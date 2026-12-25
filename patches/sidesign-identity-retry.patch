@@ -1,0 +1,203 @@
+diff --git a/Sources/DeveloperPortal/AnisetteIdentityRetry.swift b/Sources/DeveloperPortal/AnisetteIdentityRetry.swift
+new file mode 100644
+index 0000000..d39feda
+--- /dev/null
++++ b/Sources/DeveloperPortal/AnisetteIdentityRetry.swift
+@@ -0,0 +1,63 @@
++//
++//  AnisetteIdentityRetry.swift
++//  SideSign
++//
++//  Added by OTF. Apple refuses some newly provisioned anisette identities with -29004, and the
++//  answer for one identity never changes, so only a new identity can help. The idea is upstream
++//  pull request SideStore/SideStore#1842 by Ciro Lo Sapio; the rule below is stricter.
++//
++
++/// Where the identity (identifier and adi.pb, which belong together) is kept.
++public protocol AnisetteIdentityStore: AnyObject {
++    var identifier: String? { get set }
++    var adiBlob: String? { get set }
++    /// Drops anything derived from the identity that is held in memory.
++    func forgetCached()
++}
++
++public enum AnisetteIdentityRetry {
++    public static let refusedCode = -29004
++    /// New identities tried after the current one is refused. With about half refused,
++    /// all of them failing has a chance of about 1 in 250.
++    public static let newIdentities = 7
++
++    /// Set by `authenticate` once Apple has accepted the password. From then on the identity
++    /// was good and verification codes may have been sent, so nothing is retried.
++    public final class Stage: @unchecked Sendable {
++        public private(set) var passwordAccepted = false
++        public init() {}
++        public func acceptPassword() { passwordAccepted = true }
++    }
++
++    @TaskLocal public static var stage: Stage?
++
++    /// Runs `attempt`, and again with a new identity each time Apple refuses the identity
++    /// before accepting the password. Every other error is thrown at once: a wrong password
++    /// or a rejected code must never be sent twice.
++    public static func run<T>(
++        store: any AnisetteIdentityStore,
++        pause: () async throws -> Void,
++        onNewIdentity: (Int) -> Void = { _ in },
++        attempt: () async throws -> T
++    ) async throws -> T {
++        var used = 0
++        while true {
++            let current = Stage()
++            do {
++                return try await $stage.withValue(current) {
++                    try await attempt()
++                }
++            } catch ServerError.underlyingError(let code, let message) {
++                guard code == refusedCode, !current.passwordAccepted, used < newIdentities else {
++                    throw ServerError.underlyingError(code: code, message: message)
++                }
++                try await pause()
++                used += 1
++                onNewIdentity(used)
++                store.identifier = nil
++                store.adiBlob = nil
++                store.forgetCached()
++            }
++        }
++    }
++}
+diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
+index 0b8e0f2..56ce35d 100644
+--- a/Sources/DeveloperPortal/Authentication.swift
++++ b/Sources/DeveloperPortal/Authentication.swift
+@@ -153,6 +153,9 @@ public extension DeveloperPortal {
+             throw DeveloperPortalError.authenticationHandshakeFailed(cause: "Server verification proof (M2) mismatch")
+         }
+ 
++        // The password was accepted, so the identity was too: see AnisetteIdentityRetry.
++        AnisetteIdentityRetry.stage?.acceptPassword()
++
+         guard let sharedSecret = srpClient.sessionKey() else {
+             debugLog("[SideSign] Failed to obtain session key from SRPClient")
+             throw DeveloperPortalError.authenticationHandshakeFailed(cause: "Missing session key")
+diff --git a/Tests/SideSignTests/AnisetteIdentityRetryTests.swift b/Tests/SideSignTests/AnisetteIdentityRetryTests.swift
+new file mode 100644
+index 0000000..b297816
+--- /dev/null
++++ b/Tests/SideSignTests/AnisetteIdentityRetryTests.swift
+@@ -0,0 +1,114 @@
++import Testing
++@testable import SideSign
++
++private final class Store: AnisetteIdentityStore {
++    var identifier: String? = "first-id"
++    var adiBlob: String? = "first-blob"
++    var forgot = 0
++    func forgetCached() { forgot += 1 }
++}
++
++private func refused() -> ServerError { .underlyingError(code: -29004, message: "environment mismatch") }
++
++@Suite("Anisette identity retry")
++struct AnisetteIdentityRetryTests {
++
++    @Test
++    func success_keeps_the_identity() async throws {
++        let store = Store()
++        let value = try await AnisetteIdentityRetry.run(store: store, pause: {}) { 7 }
++        #expect(value == 7)
++        #expect(store.identifier == "first-id")
++        #expect(store.adiBlob == "first-blob")
++        #expect(store.forgot == 0)
++    }
++
++    @Test
++    func a_refused_identity_is_replaced_with_both_parts_cleared() async throws {
++        let store = Store()
++        var calls = 0
++        var pauses = 0
++        let value = try await AnisetteIdentityRetry.run(store: store, pause: { pauses += 1 }) { () -> String in
++            calls += 1
++            if calls < 3 { throw refused() }
++            #expect(store.identifier == nil)
++            #expect(store.adiBlob == nil)
++            return "in"
++        }
++        #expect(value == "in")
++        #expect(calls == 3)
++        #expect(pauses == 2)
++        #expect(store.forgot == 2)
++    }
++
++    @Test
++    func stops_after_seven_new_identities() async {
++        var calls = 0
++        do {
++            _ = try await AnisetteIdentityRetry.run(store: Store(), pause: {}) { () -> Int in
++                calls += 1
++                throw refused()
++            }
++            Issue.record("expected the refusal")
++        } catch {
++            #expect(error is ServerError)
++        }
++        #expect(AnisetteIdentityRetry.newIdentities == 7)
++        #expect(calls == 8)
++    }
++
++    @Test(arguments: [-22406, -21669, -29003, -20101, 0])
++    func other_server_codes_are_not_retried(code: Int) async {
++        let store = Store()
++        var calls = 0
++        do {
++            _ = try await AnisetteIdentityRetry.run(store: store, pause: {}) { () -> Int in
++                calls += 1
++                throw ServerError.underlyingError(code: code, message: "no")
++            }
++            Issue.record("expected the error")
++        } catch {
++            #expect(error is ServerError)
++        }
++        #expect(calls == 1)
++        #expect(store.identifier == "first-id")
++        #expect(store.adiBlob == "first-blob")
++    }
++
++    @Test
++    func a_wrong_password_or_code_is_never_sent_again() async {
++        for error in [DeveloperPortalError.incorrectCredentials(cause: nil),
++                      DeveloperPortalError.incorrectVerificationCode(cause: nil),
++                      DeveloperPortalError.requiresTwoFactorAuthentication] {
++            var calls = 0
++            do {
++                _ = try await AnisetteIdentityRetry.run(store: Store(), pause: {}) { () -> Int in
++                    calls += 1
++                    throw error
++                }
++                Issue.record("expected the error")
++            } catch let thrown {
++                #expect(thrown is DeveloperPortalError)
++            }
++            #expect(calls == 1)
++        }
++    }
++
++    @Test
++    func nothing_is_retried_once_the_password_was_accepted() async {
++        let store = Store()
++        var calls = 0
++        do {
++            _ = try await AnisetteIdentityRetry.run(store: store, pause: {}) { () -> Int in
++                calls += 1
++                AnisetteIdentityRetry.stage?.acceptPassword()
++                throw refused()
++            }
++            Issue.record("expected the refusal")
++        } catch {
++            #expect(error is ServerError)
++        }
++        #expect(calls == 1)
++        #expect(store.identifier == "first-id")
++    }
++}

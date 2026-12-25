@@ -1,0 +1,81 @@
+diff --git a/SideStore/Core/Anisette/AnisetteConfigManager.swift b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+index 7a82703c..2f5e145d 100644
+--- a/SideStore/Core/Anisette/AnisetteConfigManager.swift
++++ b/SideStore/Core/Anisette/AnisetteConfigManager.swift
+@@ -295,3 +295,20 @@ public actor AnisetteConfigManager {
+         return FileManager.default.fileExists(atPath: configFileURL.path)
+     }
+ }
++
++/// The identity as `AnisetteIdentityRetry` sees it.
++final class KeychainAnisetteIdentity: AnisetteIdentityStore {
++    var identifier: String? {
++        get { AnisetteConfigManager.shared.anisetteIdentifier }
++        set { AnisetteConfigManager.shared.anisetteIdentifier = newValue }
++    }
++
++    var adiBlob: String? {
++        get { AnisetteConfigManager.shared.anisetteAdiBlob }
++        set { AnisetteConfigManager.shared.anisetteAdiBlob = newValue }
++    }
++
++    func forgetCached() {
++        AnisetteDataManager.shared.clearCache()
++    }
++}
+diff --git a/SideStore/Core/Anisette/AnisetteProvider.swift b/SideStore/Core/Anisette/AnisetteProvider.swift
+index 3ab942f3..906fb790 100644
+--- a/SideStore/Core/Anisette/AnisetteProvider.swift
++++ b/SideStore/Core/Anisette/AnisetteProvider.swift
+@@ -93,14 +93,20 @@ enum AnisetteProvider {
+             // exchange. Clear it (everything else is kept) and retry exactly once -
+             // the automatic equivalent of "Reset adi.pb". Bounded: at most one extra
+             // attempt, and only when a stored adi.pb existed and the fetch failed.
+-            guard AnisetteConfigManager.shared.anisetteAdiBlob != nil else { throw error }
++            guard let storedBlob = AnisetteConfigManager.shared.anisetteAdiBlob else { throw error }
+             debugLog("[AnisetteProvider] Anisette fetch failed (\(error.localizedDescription)); clearing stored adi.pb and retrying once...")
+             AnisetteConfigManager.shared.anisetteAdiBlob = nil
+-            let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: nil)
+-            if let freshBlob = newAdiBlob {
+-                AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
++            do {
++                let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: nil)
++                if let freshBlob = newAdiBlob {
++                    AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
++                }
++                return anisetteData
++            } catch {
++                // It may only be the network. A working identity must survive a failed refresh.
++                AnisetteConfigManager.shared.anisetteAdiBlob = storedBlob
++                throw error
+             }
+-            return anisetteData
+         }
+     }
+ }
+diff --git a/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift b/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
+index 1ff9135e..28b5ffff 100644
+--- a/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
++++ b/SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift
+@@ -128,7 +128,20 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
+             if self.isCancelled { throw OperationError.cancelled }
+             
+             do {
+-                let (account, session) = try await self.signIn(appleID: appleID, password: password)
++                // A new anisette identity when Apple refuses this one (-29004).
++                let (account, session) = try await AnisetteIdentityRetry.run(
++                    store: KeychainAnisetteIdentity(),
++                    pause: {
++                        try await Task.sleep(nanoseconds: 2_000_000_000)
++                        if self.isCancelled { throw OperationError.cancelled }
++                    },
++                    onNewIdentity: { number in
++                        self.debugLog("[SignInOperation] Apple refused the anisette identity, trying a new one (\(number)/\(AnisetteIdentityRetry.newIdentities))...")
++                    },
++                    attempt: {
++                        try await self.signIn(appleID: appleID, password: password)
++                    }
++                )
+                 self.debugLog("[SignInOperation] authenticationLoop: signIn succeeded.")
+                 
+                 await handler.handleSignInResult(.success((account, session)))

@@ -2,7 +2,7 @@
 
 A modified copy of [SideStore](https://github.com/SideStore/SideStore), built for one
 person's own phone. It is not made or endorsed by the SideStore team.
-Modified on 2026-12-22.
+Modified on 2026-12-22 and 2026-12-25.
 
 This branch holds only the build workflow and the changes. The complete source of a
 build is the upstream commits below, plus `patches/`, plus the workflow.
@@ -29,6 +29,13 @@ Swift packages are pinned by SideStore's committed `Package.resolved`.
   `81d13381164e20f5a98f51abb03e07cacd604b64`, as one diff. Without it sign-in fails
   (HTTP 503, upstream issue #1745).
 
+- `sidestore-pr1842-identity.patch` and `sidesign-identity-retry.patch`: when Apple refuses the
+  anisette identity during sign-in (error -29004), both halves of it (identifier and adi.pb) are
+  cleared and a new one is tried, up to 7 times with a 2 second pause. The idea and the reset are
+  from upstream pull request [#1842](https://github.com/SideStore/SideStore/pull/1842) by
+  Ciro Lo Sapio (commit `1250b328`, closed unmerged). Changed here: 7 tries instead of 3; only
+  -29004, and never after Apple has accepted the password, so no wrong password or verification
+  code is sent twice; a failed anisette refresh puts the old adi.pb back. Adds tests.
 - `sidesign-test-import.patch` (tests only): adds the `import Foundation` that upstream's
   `SideSignTests.swift` is missing; without it the upstream tests do not compile.
 
