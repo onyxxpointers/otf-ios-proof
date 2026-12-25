@@ -190,6 +190,10 @@ final class ProofTests: XCTestCase {
         (requests("/pending").last?["body"] as? [String: Any])?["pending"] as? [[String: Any]] ?? []
     }
 
+    private func confirmed() -> [String] {
+        (requests("/scheduled").last?["body"] as? [String: Any])?["ids"] as? [String] ?? []
+    }
+
     func test7RemindersFollowThePagesList() throws {
         _ = http("/_mode", ["cmd": 200])
         let app = app(["OTF_SKIP_HEALTH": "1"])
@@ -198,6 +202,7 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(two.waitForExistence(timeout: 60))
         two.tap()
         XCTAssertTrue(poll(20) { pending().count == 2 }, "not scheduled: \(pending())")
+        XCTAssertTrue(poll(20) { confirmed() == ["otf.rem.a", "otf.rem.b"] }, "not confirmed to the page: \(confirmed())")
         for row in pending() {
             XCTAssertEqual(row["body"] as? String, "Starts at 18:00.")
             XCTAssertEqual(row["silent"] as? Bool, true)
@@ -206,6 +211,7 @@ final class ProofTests: XCTestCase {
         app.webViews.buttons["One reminder"].tap()
         XCTAssertTrue(poll(20) { pending().count == 1 }, "the deleted one stayed: \(pending())")
         XCTAssertEqual(pending().first?["id"] as? String, "otf.rem.b")
+        XCTAssertTrue(poll(20) { confirmed() == ["otf.rem.b"] }, "the page was not told of the removal: \(confirmed())")
     }
 
     private func exports() -> [[String: Any]] {

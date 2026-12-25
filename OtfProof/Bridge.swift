@@ -304,6 +304,12 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
     }
 
+    /// Nothing happens if the page has no such function, on its lock screen for one; it sends
+    /// its list again when it opens, and that is confirmed in turn.
+    func remindersScheduled(_ ids: [String]) {
+        evaluate("window.otfNativeScheduled && window.otfNativeScheduled(\(literal(["v": ReminderList.version, "ids": ids])))")
+    }
+
     /// A task switch sends stop then start back to back; they must not overlap.
     private func inOrder(_ work: @escaping @Sendable () async -> Void) {
         let previous = timerWork

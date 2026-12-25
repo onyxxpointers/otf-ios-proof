@@ -37,10 +37,19 @@ enum ReminderCenter {
             await previous?.value
             guard let list = stored else { return }
             await apply(list)
+            await confirm()
             #if targetEnvironment(simulator)
             await SimulatorHooks.reportReminders()
             #endif
         }
+    }
+
+    /// Tells the page what the system really holds, so the server leaves exactly those out of
+    /// the web push. Read back, never taken from the plan: a refused request is not claimed.
+    private static func confirm() async {
+        guard allowed else { return }
+        let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        Bridge.shared.remindersScheduled(pending.map(\.identifier).filter { $0.hasPrefix(ReminderPlan.prefix) }.sorted())
     }
 
     private static func apply(_ list: ReminderList) async {
