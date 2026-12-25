@@ -9,7 +9,7 @@ import zipfile
 
 HEALTH = "com.apple.developer.healthkit"
 GROUPS = "com.apple.security.application-groups"
-TEST_MARKERS = [b"prooflog", b"OTF_RING_TEST", b"ringchain", b"OTF_TEST_", b"OTF_RUN_INTENTS",
+TEST_MARKERS = [b"prooflog", b"OTF_RING_TEST", b"ringchain", b"OTF_TEST_", b"OTF_RUN_INTENTS", b"OTF_RUN_PAY_INTENT",
                 b"OTF_SKIP_HEALTH", b"OTF_SYNC_URL", b"OTF_WEB_URL", b"OTF_WITH_ISLAND", b"127.0.0.1", b"Stub session"]
 
 EXPECTED = {
@@ -76,7 +76,7 @@ def main(path):
             failures.append(f"unexpected bundle {bid}")
         if bid == "app.otf.proof":
             schemes = [s for t in info.get("CFBundleURLTypes", []) for s in t.get("CFBundleURLSchemes", [])]
-            if "otfrenew" not in schemes or "sidestore" not in info.get("LSApplicationQueriesSchemes", []):
+            if "otfrenew" not in schemes or "otfproof" not in schemes or "sidestore" not in info.get("LSApplicationQueriesSchemes", []):
                 failures.append(f"{bid}: renewal URL schemes missing from Info.plist")
             icons = info.get("CFBundleIcons", {})
             primary = icons.get("CFBundlePrimaryIcon", {}).get("CFBundleIconName")
@@ -87,6 +87,8 @@ def main(path):
                 failures.append(f"{bid}: main icon {primary}, alternates {sorted(alternates)}")
             if b"RenewalDoneIntent" not in z.read(b + "Metadata.appintents/extract.actionsdata"):
                 failures.append(f"{bid}: the Renewal done action is missing from the App Intents metadata")
+            if b"LogCardPaymentIntent" not in z.read(b + "Metadata.appintents/extract.actionsdata"):
+                failures.append(f"{bid}: the card payment action is missing from the App Intents metadata")
         if "NSAppTransportSecurity" in info or "NSHealthUpdateUsageDescription" in info:
             failures.append(f"{bid}: test-only Info.plist key in a device build")
     main_id = seen[0] if seen else ""

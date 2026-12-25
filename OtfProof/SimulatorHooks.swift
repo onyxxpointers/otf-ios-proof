@@ -31,6 +31,15 @@ enum SimulatorHooks {
                 _ = try? await MarkDone().perform()
             }
         }
+        if env["OTF_RUN_PAY_INTENT"] == "1" {
+            Task {
+                var intent = LogCardPaymentIntent()
+                intent.amount = "12,50 z\u{142}"
+                intent.merchant = "Stub shop & co"
+                intent.card = "Stub card"
+                _ = try? await intent.perform()
+            }
+        }
         if env["OTF_HEARTBEAT"] == "1" {
             // A blocked main thread ends the app at once, with every thread's stack in the
             // crash report, instead of leaving the test to wait for minutes.

@@ -244,6 +244,35 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.webViews.buttons["Share a file"].isHittable, "the page did not come back")
     }
 
+    private func opened() -> [[String: Any]] {
+        requests("/open").compactMap { $0["body"] as? [String: Any] }
+    }
+
+    func test9ACardPaymentReachesThePageOnce() throws {
+        continueAfterFailure = false
+        _ = http("/_mode", ["cmd": 200])
+        // A cold start with the link: the page is not there yet when the app receives it.
+        let query = "amount=12%2C50%20z%C5%82&shop=%22A%3C%2Fscript%3E%0Ab&t=2026-12-25T18%3A05%3A00"
+        let first = app(["OTF_SKIP_HEALTH": "1"])
+        first.open(try XCTUnwrap(URL(string: "otfproof://pay?" + query)))
+        XCTAssertTrue(poll(60) { !opened().isEmpty }, "the page never got the payment")
+        XCUIDevice.shared.press(.home)
+        first.activate()
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertEqual(opened().count, 1, "handed over more than once: \(opened())")
+        XCTAssertEqual(opened().first?["what"] as? String, "pay")
+        XCTAssertEqual(opened().first?["q"] as? String, query)
+        first.terminate()
+
+        // The Shortcuts action, with the fields as the phone would give them.
+        _ = http("/_mode", ["cmd": 200])
+        let second = app(["OTF_SKIP_HEALTH": "1", "OTF_RUN_PAY_INTENT": "1"])
+        second.launch()
+        XCTAssertTrue(poll(60) { !opened().isEmpty }, "nothing from the action")
+        let sent = opened().first?["q"] as? String ?? ""
+        XCTAssertTrue(sent.hasPrefix("amount=12%2C50%20z%C5%82&shop=Stub%20shop%20%26%20co&card=Stub%20card&t="), sent)
+    }
+
     private func cards() -> [String]? {
         (requests("/cards").last?["body"] as? [String: Any])?["cards"] as? [String]
     }

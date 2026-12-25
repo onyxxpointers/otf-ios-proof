@@ -22,6 +22,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     private var loaded = false
     private var observer: NSObjectProtocol?
     private var timerWork: Task<Void, Never>?
+    private var pay = PayInbox()
 
     override init() {
         super.init()
@@ -130,6 +131,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     // MARK: lifecycle
 
     func activated() {
+        // A load that failed (no network) is tried again, or what waits for the page never gets there.
+        if let web, !loaded, !web.isLoading { web.load(URLRequest(url: Bridge.startURL)) }
         grabCode()
         openPending()
         Task {
@@ -184,8 +187,24 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         evaluate("window.otfNativeCmds && window.otfNativeCmds()")
     }
 
+    /// From the otfproof://pay link or the Shortcuts action, also before the page exists.
+    func openPay(_ query: String) {
+        pay.put(query)
+        openPending()
+    }
+
+    private func sendPay() {
+        guard let web, policy.allows(web.url), let query = pay.take() else { return }
+        web.evaluateJavaScript(PayLink.script(query)) { [weak self] _, error in
+            guard error != nil else { return }
+            MainActor.assumeIsolated { self?.pay.giveBack(query) }
+        }
+    }
+
     private func openPending() {
-        guard loaded, WidgetState.str("pendingOpen") == "file" else { return }
+        guard loaded else { return }
+        sendPay()
+        guard WidgetState.str("pendingOpen") == "file" else { return }
         WidgetState.set("pendingOpen", nil)
         // Navigation, not a command: falls back to the deep link until the page offers a hook.
         evaluate("window.otfNativeOpen ? window.otfNativeOpen('file') : (window.location.href='./?action=file')")

@@ -12,6 +12,7 @@ PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <h1>stub dashboard</h1><button style="font-size:24px" onclick="remind(['a', 'b'])">Two reminders</button><button style="font-size:24px" onclick="remind(['b'])">One reminder</button><button style="font-size:24px" onclick="startTimer()">Start timer</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><br><button style="font-size:24px" onclick="shareFile()">Share a file</button><button style="font-size:24px" onclick="copyText()">Copy text</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
 <script>
 const send = m => window.webkit.messageHandlers.otfNative.postMessage(m);
+window.otfNativeOpen = (what, q) => fetch('/open', {method: 'POST', body: JSON.stringify({what, q})});
 window.otfNativeScheduled = r => fetch('/scheduled', {method: 'POST', body: JSON.stringify(r)});
 // Sends what the site sends, and only to an app that says it can schedule.
 function remind(ids) {

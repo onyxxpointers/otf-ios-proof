@@ -23,7 +23,7 @@ targets:
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLName: app.otf.proof
-            CFBundleURLSchemes: [otfrenew]
+            CFBundleURLSchemes: [otfrenew, otfproof]
         LSApplicationQueriesSchemes: [sidestore]
         NSHealthShareUsageDescription: "OTF reads steps, heart rate and sleep from Apple Health so your ring data lands in the dash by itself."
         NSFaceIDUsageDescription: "OTF uses Face ID so your dash opens with a glance and no typing."

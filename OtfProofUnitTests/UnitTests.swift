@@ -883,3 +883,82 @@ final class ReminderPlanTests: XCTestCase {
         XCTAssertEqual(ReminderPlan.next(list, now: at(1, 4, 12), calendar: tallinn, limit: 10).count, 1)
     }
 }
+
+final class PayLinkTests: XCTestCase {
+    private func url(_ s: String) -> URL { URL(string: s)! }
+    private let noon = Date(timeIntervalSince1970: 1_798_192_800) // 2026-12-25 10:00 UTC
+    private let utc = TimeZone(identifier: "UTC")!
+
+    private func built(_ amount: String?, _ merchant: String?, _ card: String?) -> String {
+        PayLink.query(amount: amount, merchant: merchant, card: card, at: noon, timeZone: utc)
+    }
+    private func value(_ name: String, in query: String) -> String? {
+        URLComponents(string: "otfproof://pay?" + query)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    func testOnlyThePayLinkIsTaken() {
+        XCTAssertEqual(PayLink.query(from: url("otfproof://pay?amount=1&shop=a%26b")), "amount=1&shop=a%26b")
+        XCTAssertEqual(PayLink.query(from: url("OTFPROOF://PAY?amount=")), "amount=")
+        for other in ["otfproof://other?amount=1", "otfrenew://pay?amount=1", "https://pay?amount=1", "otfproof:pay?amount=1"] {
+            XCTAssertFalse(PayLink.matches(url(other)), other)
+            XCTAssertNil(PayLink.query(from: url(other)), other)
+        }
+        XCTAssertNil(PayLink.query(from: url("otfproof://pay")))
+    }
+
+    func testATooLongQueryIsDroppedWhole() {
+        let longest = "amount=" + String(repeating: "1", count: PayLink.limit - 7)
+        XCTAssertEqual(PayLink.query(from: url("otfproof://pay?" + longest))?.count, 900)
+        XCTAssertNil(PayLink.query(from: url("otfproof://pay?" + longest + "1")))
+    }
+
+    func testTheQueryReachesThePageAsText() throws {
+        let nasty = "a\"b'</script>%\n\u{2028});alert(1)//"
+        let script = PayLink.script(nasty)
+        XCTAssertFalse(script.contains("\n"))
+        let start = try XCTUnwrap(script.range(of: "window.otfNativeOpen('pay', "))
+        let end = try XCTUnwrap(script.range(of: ") : (window.location.href"))
+        let literal = String(script[start.upperBound..<end.lowerBound])
+        let back = try JSONSerialization.jsonObject(with: Data(literal.utf8), options: [.fragmentsAllowed]) as? String
+        XCTAssertEqual(back, nasty)
+    }
+
+    func testEachPaymentIsHandedOverOnceAndTheNewestWins() {
+        var inbox = PayInbox()
+        XCTAssertNil(inbox.take())
+        inbox.put("a")
+        inbox.put("b")
+        XCTAssertEqual(inbox.take(), "b")
+        XCTAssertNil(inbox.take())
+        inbox.giveBack("b")
+        XCTAssertEqual(inbox.take(), "b")
+        inbox.put("c")
+        inbox.giveBack("b")
+        XCTAssertEqual(inbox.take(), "c")
+    }
+
+    func testTheActionEncodesItsFields() {
+        let q = built(" PLN 1,234.50 ", "A&B + C=D #1", "Visa")
+        XCTAssertEqual(q, "amount=PLN%201%2C234.50&shop=A%26B%20%2B%20C%3DD%20%231&card=Visa&t=2026-12-25T10%3A00%3A00")
+        XCTAssertEqual(value("shop", in: q), "A&B + C=D #1")
+        XCTAssertEqual(PayLink.query(from: url("otfproof://pay?" + q)), q)
+    }
+
+    func testMissingFieldsStillOpenTheForm() {
+        XCTAssertEqual(built(nil, nil, nil), "amount=&shop=&card=&t=2026-12-25T10%3A00%3A00")
+    }
+
+    func testNamesAreShortenedAndAnAmountNeverIs() {
+        let q = built(String(repeating: "9", count: 41), String(repeating: "m", count: 200), String(repeating: "c", count: 200))
+        XCTAssertEqual(value("amount", in: q), "")
+        XCTAssertEqual(value("shop", in: q), String(repeating: "m", count: 60))
+        XCTAssertEqual(value("card", in: q), String(repeating: "c", count: 40))
+    }
+
+    func testTheActionStaysWithinTheLimit() {
+        let q = built("12", String(repeating: "\u{1F600}", count: 60), String(repeating: "\u{1F600}", count: 40))
+        XCTAssertLessThanOrEqual(q.count, PayLink.limit)
+        XCTAssertEqual(value("amount", in: q), "12")
+        XCTAssertNotNil(value("t", in: q))
+    }
+}

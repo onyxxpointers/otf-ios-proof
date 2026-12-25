@@ -17,7 +17,10 @@ struct OtfProofApp: App {
         WindowGroup {
             WebHold().ignoresSafeArea()
                 .fullScreenCover(isPresented: $renewal.shown) { RenewalPromptView(model: renewal) }
-                .onOpenURL { RenewalCenter.handle($0) }
+                .onOpenURL { url in
+                    guard PayLink.matches(url) else { return RenewalCenter.handle(url) }
+                    if let query = PayLink.query(from: url) { Bridge.shared.openPay(query) }
+                }
         }
         // The app delegate's become-active callbacks are not called for scene-based apps.
         .onChange(of: phase, initial: true) { _, new in
