@@ -3,16 +3,25 @@
 # DO NOT TRUST THE GREEN TICK. Runs are made to finish without a failed conclusion (so that
 # work in progress sends no failure emails). The real result is in the job summaries, the
 # "results" annotations/artifacts, and the name of the final IPA artifact.
+#
+# GitHub emails whoever triggered a failed run, and a Mac job that gets no runner fails its
+# run. So a push only asks, with the workflow's own token, for a second run that belongs to
+# github-actions[bot]; the work happens there. Never start or re-run it with a personal token.
 name: SideStore with HealthKit
 on:
   push:
     branches: [claude/sidestore-health]
     paths: ['.github/workflows/sidestore-health.yml', 'patches/**']
   workflow_dispatch:
+    inputs:
+      attempt:
+        description: counts automatic retries when GitHub assigns no Mac runner
+        default: "1"
 permissions:
   contents: read
 concurrency:
-  group: sidestore-health
+  # The event is part of the group, or the second run would cancel the one starting it.
+  group: sidestore-health-${{ github.event_name }}
   cancel-in-progress: true
 env:
   SIDESTORE_SHA: 452e5f97796e8feae1725e7b15f4b1b0923c8a08
@@ -26,10 +35,25 @@ defaults:
     shell: bash
 
 jobs:
+  dispatch:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: start the run as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/sidestore-health.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+
   tests:
     name: Unit tests
+    if: github.event_name == 'workflow_dispatch'
     continue-on-error: true
     outputs:
+      started: ${{ steps.started.outputs.started }}
       sidesign: ${{ steps.sidesign.outcome }}
       datastructures: ${{ steps.ds.outcome }}
       emproxy: ${{ steps.emp.outcome }}
@@ -38,6 +62,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
         with:
@@ -120,13 +146,17 @@ jobs:
 
   build:
     name: Build IPA
+    if: github.event_name == 'workflow_dispatch'
     continue-on-error: true
     outputs:
+      started: ${{ steps.started.outputs.started }}
       build: ${{ steps.make.outcome }}
       check: ${{ steps.check.outcome }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
         with:
@@ -234,7 +264,7 @@ jobs:
   verdict:
     name: Verdict and labelled IPA
     needs: [tests, build]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -269,3 +299,21 @@ jobs:
           name: ${{ steps.verdict.outputs.label }}
           path: ipa/
           retention-days: 90
+
+  retry:
+    needs: [tests, build]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && (needs.tests.outputs.started != 'true' || needs.build.outputs.started != 'true') && fromJSON(inputs.attempt) < 8 }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 40
+    permissions:
+      actions: write
+    steps:
+      - name: wait, then start the next attempt as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          sleep 1800
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/sidestore-health.yml/dispatches" \
+            -f ref="$GITHUB_REF_NAME" -f "inputs[attempt]=$((ATTEMPT + 1))"
