@@ -45,32 +45,49 @@ def scan(data, patterns, where="", depth=0):
 
 RELEASES = [
     {
-        "tag": "sidestore-otf-0.7.0-otf.4",
-        "title": "SideStore with HealthKit 0.7.0-otf.4 (unofficial)",
-        "run": "51726583790",
+        "tag": "sidestore-otf-0.7.0-otf.5",
+        "title": "SideStore with HealthKit 0.7.0-otf.5 (unofficial)",
+        "run": "51771651577",
         "artifact": "SideStore-otf-tests-passed",
         "files": {
-            "SideStore-0.7.0-otf.4.ipa": "8c532d5c33ce05f4dd3c022af9a500b523a1284b206a39f8be5501dfafa424b6",
+            "SideStore-0.7.0-otf.5.ipa": "89c78ed17930fb3aa7bf34ba2467a36aeba9043d368427f7c8478f66ed83a36a",
         },
         "patterns": ALWAYS,
-        "source": "5f5ed7721b0f3e9893636c3001b054ffa8990287",
-        "commit": "5f5ed7721b0f3e9893636c3001b054ffa8990287",
+        "source": "83f69fb4b32902a9234e641a9f39b0f2cf9f2b15",
+        "commit": "83f69fb4b32902a9234e641a9f39b0f2cf9f2b15",
         "notes": "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0.\n"
-                 "Source: https://github.com/{repo}/tree/5f5ed7721b0f3e9893636c3001b054ffa8990287 "
+                 "Source: https://github.com/{repo}/tree/83f69fb4b32902a9234e641a9f39b0f2cf9f2b15 "
                  "(patches on https://github.com/SideStore/SideStore/commit/452e5f97796e8feae1725e7b15f4b1b0923c8a08)\n"
-                 "When Apple refuses the sign-in with -29004 it now tries up to 7 new identities.\n"
-                 "Unit tests, build and package checks passed. The sign-in has not been tried against Apple.",
+                 "After an install by siboot it takes over siboot's sign-in identity and signing certificate, "
+                 "so that nothing has to be revoked. The revoke boxes say what revoking does.\n"
+                 "Unit tests, build and package checks passed. Not tried against Apple or on a phone.",
         "latest": False,
+    },
+    {
+        "tag": "otf-iphone-2026-12-25",
+        "title": "OTF for iPhone",
+        "run": "51747291968",
+        "commit": "c36678708157bfe20c64eb62ceb17b59af95fd63",
+        "artifact": "OTF-IPAs-all-tests-passed",
+        "files": {
+            "OtfProof.ipa": "f959a7f8efb0f146cf6dc2ba558490b5ea5ebf3cfbbd43bd9fbba9fc90a18530",
+            "OtfSpike.ipa": "17479146d74d0b47d92644b8849c86c289ed578ddcebc3848057b380b5163ef1",
+        },
+        "patterns": {**ALWAYS, **OURS},
+        "notes": "Build of commit c366787. OtfSpike.ipa is the test app; OtfProof.ipa is the real one.\n"
+                 "Simulator tests passed: unit 90/90, app 8/8, renewal card 2/2. Not yet tried on a real iPhone.",
+        "latest": True,
     },
 ]
 
 # Older releases that stay downloadable but must say they were replaced. Edited only once
 # the replacement is out.
 REPLACED = {
-    "sidestore-otf-0.7.0-otf.3": "Replaced by sidestore-otf-0.7.0-otf.4: sign-in with this one can fail with -29004.\n"
+    "sidestore-otf-0.7.0-otf.4": "Replaced by sidestore-otf-0.7.0-otf.5.\n"
                                  "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0.\n"
-                                 "Source: https://github.com/onyxxpointers/otf-ios-proof/tree/5ff17f3def0db87547f26ab3591ac1386705de85 "
+                                 "Source: https://github.com/onyxxpointers/otf-ios-proof/tree/5f5ed7721b0f3e9893636c3001b054ffa8990287 "
                                  "(patches on https://github.com/SideStore/SideStore/commit/452e5f97796e8feae1725e7b15f4b1b0923c8a08)",
+    "otf-iphone-2026-12-24b": "Replaced by otf-iphone-2026-12-25.",
 }
 
 
