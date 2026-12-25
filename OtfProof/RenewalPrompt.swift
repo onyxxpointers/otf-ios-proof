@@ -65,7 +65,9 @@ struct RenewalPromptView: View {
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text(model.reminders).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("renewal-status")
             if IconSwitch.offered {
-                Button("App icon") { model.showIcons = true }.font(.footnote)
+                Button { model.showIcons = true } label: {
+                    Text("App icon").font(.footnote).frame(minWidth: 88, minHeight: 44).contentShape(Rectangle())
+                }
             }
             Spacer()
             Button { RenewalCenter.requestRenew() } label: { Text("Renew now").frame(maxWidth: .infinity) }

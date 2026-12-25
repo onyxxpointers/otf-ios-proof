@@ -161,6 +161,10 @@ final class ProofTests: XCTestCase {
         let open = app.webViews.buttons["Open renewal"]
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
+        // The count of reminders arrives a moment later and moves the buttons; a tap during
+        // that lands beside them.
+        let status = app.staticTexts.matching(NSPredicate(format: "identifier == 'renewal-status' AND label CONTAINS 'reminders'"))
+        XCTAssertTrue(status.firstMatch.waitForExistence(timeout: 20))
         app.buttons["App icon"].tap()
         let grid = app.buttons["Goal"].waitForExistence(timeout: 20)
         // What was on screen instead goes into the log, which is all that can be read afterwards.
