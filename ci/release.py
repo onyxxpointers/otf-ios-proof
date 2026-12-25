@@ -45,27 +45,32 @@ def scan(data, patterns, where="", depth=0):
 
 RELEASES = [
     {
-        "tag": "otf-iphone-2026-12-24b",
-        "title": "OTF for iPhone",
-        "run": "51526594862",
-        "commit": "1b25b812a200048da9b94af33482ed00cad7a3d6",
-        "artifact": "OTF-IPAs-all-tests-passed",
+        "tag": "sidestore-otf-0.7.0-otf.4",
+        "title": "SideStore with HealthKit 0.7.0-otf.4 (unofficial)",
+        "run": "51726583790",
+        "artifact": "SideStore-otf-tests-passed",
         "files": {
-            "OtfProof.ipa": "097120a0045332dc30f2a422aed58889f0addbd842c8c52442f3b1b90a071d35",
-            "OtfSpike.ipa": "eee968d4a0b2ec159c1ba8acc7d8fa493c3ac0485318168b2174562448afe0d9",
+            "SideStore-0.7.0-otf.4.ipa": "8c532d5c33ce05f4dd3c022af9a500b523a1284b206a39f8be5501dfafa424b6",
         },
-        "patterns": {**ALWAYS, **OURS},
-        "notes": "Build of commit 1b25b81. OtfSpike.ipa is the test app; OtfProof.ipa is the real one.\n"
-                 "Simulator tests passed: unit 84/84, app 5/5, renewal card 2/2. Not yet tried on a real iPhone.",
-        "latest": True,
+        "patterns": ALWAYS,
+        "source": "5f5ed7721b0f3e9893636c3001b054ffa8990287",
+        "commit": "5f5ed7721b0f3e9893636c3001b054ffa8990287",
+        "notes": "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0.\n"
+                 "Source: https://github.com/{repo}/tree/5f5ed7721b0f3e9893636c3001b054ffa8990287 "
+                 "(patches on https://github.com/SideStore/SideStore/commit/452e5f97796e8feae1725e7b15f4b1b0923c8a08)\n"
+                 "When Apple refuses the sign-in with -29004 it now tries up to 7 new identities.\n"
+                 "Unit tests, build and package checks passed. The sign-in has not been tried against Apple.",
+        "latest": False,
     },
 ]
 
 # Older releases that stay downloadable but must say they were replaced. Edited only once
 # the replacement is out.
 REPLACED = {
-    "otf-iphone-2026-12-24": "Replaced by otf-iphone-2026-12-24b, do not install.\n"
-                             "Its in-app icon switch could leave the app not responding in testing.",
+    "sidestore-otf-0.7.0-otf.3": "Replaced by sidestore-otf-0.7.0-otf.4: sign-in with this one can fail with -29004.\n"
+                                 "Unofficial, modified SideStore. Not made or endorsed by the SideStore team. AGPL-3.0.\n"
+                                 "Source: https://github.com/onyxxpointers/otf-ios-proof/tree/5ff17f3def0db87547f26ab3591ac1386705de85 "
+                                 "(patches on https://github.com/SideStore/SideStore/commit/452e5f97796e8feae1725e7b15f4b1b0923c8a08)",
 }
 
 
