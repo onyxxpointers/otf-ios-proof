@@ -1,0 +1,196 @@
+diff --git a/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift b/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift
+new file mode 100644
+index 0000000..a3aa839
+--- /dev/null
++++ b/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift
+@@ -0,0 +1,64 @@
++//
++//  AnisetteIdentityHandoff.swift
++//  SideSign
++//
++//  Added by OTF. After installing SideStore, siboot can leave `Account.sideconf` (plain JSON)
++//  in its Documents. Only the anisette identity is taken from it, because Apple has already
++//  accepted that one. No password is in the file, and the certificate in it is not imported.
++//
++
++import Foundation
++
++public enum AnisetteIdentityHandoff {
++    public enum Outcome: Equatable {
++        case adopted(identifier: String)
++        /// Signed in already: the identity in use is proven and its token belongs to it.
++        case keptSignedIn
++        case damaged
++        /// Not plain JSON: SideStore's own encrypted export, or no readable file.
++        case notPlain
++    }
++
++    /// Reads the file and, unless it is not siboot's kind, deletes it: it holds a signing key.
++    /// The stored identity changes only for `.adopted`.
++    public static func consume(fileAt url: URL, into store: any AnisetteIdentityStore, signedIn: Bool) -> Outcome {
++        guard let data = try? Data(contentsOf: url),
++              let text = String(data: data, encoding: .utf8),
++              text.drop(while: \.isWhitespace).first == "{" else { return .notPlain }
++        defer { try? FileManager.default.removeItem(at: url) }
++
++        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
++              let identifier = object["anisetteIdentifier"] as? String,
++              let bytes = Data(base64Encoded: identifier), bytes.count == 16, bytes.contains(where: { $0 != 0 }),
++              let adiBlob = object["anisetteAdiBlob"] as? String,
++              let blob = Data(base64Encoded: adiBlob), !blob.isEmpty
++        else { return .damaged }
++
++        guard !signedIn else { return .keptSignedIn }
++        store.identifier = identifier
++        store.adiBlob = adiBlob
++        store.forgetCached()
++        return .adopted(identifier: identifier)
++    }
++
++    /// Fetches again without the stored adi.pb. siboot signs in with the shared identifier, so
++    /// that one is never provisioned a second time: a new identifier is used instead. Both
++    /// parts come back if the fetch fails.
++    public static func fetchWithNewProvisioning<T>(
++        store: any AnisetteIdentityStore,
++        shared: String?,
++        attempt: () async throws -> T
++    ) async throws -> T {
++        let identifier = store.identifier
++        let adiBlob = store.adiBlob
++        if identifier != nil && identifier == shared { store.identifier = nil }
++        store.adiBlob = nil
++        do {
++            return try await attempt()
++        } catch {
++            store.identifier = identifier
++            store.adiBlob = adiBlob
++            throw error
++        }
++    }
++}
+diff --git a/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift b/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift
+new file mode 100644
+index 0000000..0851a88
+--- /dev/null
++++ b/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift
+@@ -0,0 +1,120 @@
++import Foundation
++import Testing
++@testable import SideSign
++
++private final class Store: AnisetteIdentityStore {
++    var identifier: String? = "present-id"
++    var adiBlob: String? = "present-blob"
++    var forgot = 0
++    func forgetCached() { forgot += 1 }
++}
++
++private let sharedIdentifier = Data((1...16).map { UInt8($0) }).base64EncodedString()
++private let sharedBlob = Data("provisioned".utf8).base64EncodedString()
++
++private func siboot(identifier: String = sharedIdentifier, blob: String = sharedBlob) -> String {
++    #"{"version":"2.0","email":"a@example.com","certificateData":"AAAA","certType":"encrypted","certificatePassword":"x","anisetteIdentifier":"\#(identifier)","anisetteAdiBlob":"\#(blob)"}"#
++}
++
++private func file(_ contents: Data) throws -> URL {
++    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sideconf")
++    try contents.write(to: url)
++    return url
++}
++
++private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
++
++@Suite("Anisette identity handoff")
++struct AnisetteIdentityHandoffTests {
++
++    @Test
++    func siboots_identity_is_taken_and_the_file_deleted() throws {
++        let store = Store()
++        let url = try file(Data(siboot().utf8))
++        let outcome = AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false)
++        #expect(outcome == .adopted(identifier: sharedIdentifier))
++        #expect(store.identifier == sharedIdentifier)
++        #expect(store.adiBlob == sharedBlob)
++        #expect(store.forgot == 1)
++        #expect(!exists(url))
++    }
++
++    @Test
++    func a_signed_in_install_keeps_its_identity() throws {
++        let store = Store()
++        let url = try file(Data(siboot().utf8))
++        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: true) == .keptSignedIn)
++        #expect(store.identifier == "present-id")
++        #expect(store.adiBlob == "present-blob")
++        #expect(store.forgot == 0)
++        #expect(!exists(url))
++    }
++
++    @Test(arguments: [
++        "{",
++        String(siboot().dropLast(20)),
++        "{}",
++        siboot(identifier: "not base64!"),
++        siboot(identifier: Data([1, 2, 3]).base64EncodedString()),
++        siboot(identifier: Data(count: 16).base64EncodedString()),
++        siboot(blob: ""),
++        siboot(blob: "not base64!"),
++    ])
++    func a_damaged_file_changes_nothing(contents: String) throws {
++        let store = Store()
++        let url = try file(Data(contents.utf8))
++        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false) == .damaged)
++        #expect(store.identifier == "present-id")
++        #expect(store.adiBlob == "present-blob")
++        #expect(store.forgot == 0)
++        #expect(!exists(url))
++    }
++
++    @Test(arguments: [Data([0x9c, 0xff, 0x00, 0x81]), Data([0x7b, 0xff, 0xfe, 0x00]), Data("hello".utf8), Data()])
++    func other_files_are_left_for_sidestores_importer(contents: Data) throws {
++        let store = Store()
++        let url = try file(contents)
++        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false) == .notPlain)
++        #expect(store.identifier == "present-id")
++        #expect(exists(url))
++        try FileManager.default.removeItem(at: url)
++    }
++
++    @Test
++    func a_shared_identifier_is_not_provisioned_again() async throws {
++        let store = Store()
++        let value = try await AnisetteIdentityHandoff.fetchWithNewProvisioning(store: store, shared: "present-id") { () -> Int in
++            #expect(store.identifier == nil)
++            #expect(store.adiBlob == nil)
++            store.identifier = "new-id"
++            return 1
++        }
++        #expect(value == 1)
++        #expect(store.identifier == "new-id")
++    }
++
++    @Test
++    func an_own_identifier_is_kept_for_new_provisioning() async throws {
++        let store = Store()
++        _ = try await AnisetteIdentityHandoff.fetchWithNewProvisioning(store: store, shared: "other") { () -> Int in
++            #expect(store.identifier == "present-id")
++            #expect(store.adiBlob == nil)
++            return 1
++        }
++        #expect(store.identifier == "present-id")
++    }
++
++    @Test
++    func a_failed_new_provisioning_restores_both() async {
++        struct Offline: Error {}
++        let store = Store()
++        await #expect(throws: Offline.self) {
++            _ = try await AnisetteIdentityHandoff.fetchWithNewProvisioning(store: store, shared: "present-id") { () -> Int in
++                store.identifier = "new-id"
++                throw Offline()
++            }
++        }
++        #expect(store.identifier == "present-id")
++        #expect(store.adiBlob == "present-blob")
++    }
++}

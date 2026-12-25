@@ -27,7 +27,7 @@ env:
   SIDESTORE_SHA: 452e5f97796e8feae1725e7b15f4b1b0923c8a08
   SIDESIGN_SHA: 752d1ef602aa792a432ffa1e71646dc1ecf7363c
   MINIMUXER_SHA: f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
-  APP_VERSION: 0.7.0-otf.4
+  APP_VERSION: 0.7.0-otf.5
   XCODE: '26.4'
 
 defaults:
@@ -78,6 +78,7 @@ jobs:
           test "$(git -C upstream/Dependencies/minimuxer rev-parse HEAD)" = "$MINIMUXER_SHA"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-identity-retry.patch"
+          git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-identity-handoff.patch"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-test-import.patch"
       - name: SideSign tests (upstream and HealthKit)
         id: sidesign
@@ -87,6 +88,7 @@ jobs:
           swift test --only-use-versions-from-resolved-file 2>&1 | tee "$RUNNER_TEMP/sidesign.log"
           grep -q 'Suite "HealthKit capability" passed' "$RUNNER_TEMP/sidesign.log"
           grep -q 'Suite "Anisette identity retry" passed' "$RUNNER_TEMP/sidesign.log"
+          grep -q 'Suite "Anisette identity handoff" passed' "$RUNNER_TEMP/sidesign.log"
       - name: SideStore data structure tests (upstream)
         id: ds
         continue-on-error: true
@@ -173,8 +175,10 @@ jobs:
           git -C upstream apply --verbose "$PWD/patches/sidestore-healthkit.patch"
           git -C upstream apply --verbose "$PWD/patches/sidestore-refresh-link.patch"
           git -C upstream apply --verbose "$PWD/patches/sidestore-pr1842-identity.patch"
+          git -C upstream apply --verbose "$PWD/patches/sidestore-siboot-handoff.patch"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-healthkit.patch"
           git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-identity-retry.patch"
+          git -C upstream/Dependencies/SideSign apply --verbose "$PWD/patches/sidesign-identity-handoff.patch"
       - name: Cache Swift packages
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -216,10 +220,13 @@ jobs:
                    "com.apple.developer.healthkit.background-delivery" "which includes HealthKit" \
                    "SideStoreRefreshAllRequested" "SideStorePerformRefreshAll" \
                    "Sanitized client info OS label" "Adopted existing Remote Pairing file" \
-                   "Apple refused the anisette identity"; do
+                   "Apple refused the anisette identity" \
+                   "The sign-in identity from siboot was taken over"; do
             grep -qF -- "$s" ../strings.txt || { echo "missing from binary: $s"; exit 1; }
             echo "in binary: $s"
           done
+          # siboot leaves its identity file only for builds that do not contain this (handoff.py).
+          if grep -rqaF acctFileChecksum $APP; then echo "siboot would skip the identity file"; exit 1; fi
           echo "::notice title=IPA checks::id=$(plist $APP/Info.plist CFBundleIdentifier) version=$(plist $APP/Info.plist CFBundleShortVersionString) extensions=$(ls $APP/PlugIns | tr '\n' ' ') all patch strings found, $(du -h ../upstream/SideStore.ipa | cut -f1)"
       - name: Package
         if: steps.make.outcome == 'success'

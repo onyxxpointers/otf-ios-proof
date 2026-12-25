@@ -1,0 +1,129 @@
+diff --git a/AltStore/Core/Extensions/UserDefaults+AltStore.swift b/AltStore/Core/Extensions/UserDefaults+AltStore.swift
+index 9c7201ed..44a55226 100644
+--- a/AltStore/Core/Extensions/UserDefaults+AltStore.swift
++++ b/AltStore/Core/Extensions/UserDefaults+AltStore.swift
+@@ -24,7 +24,7 @@ public extension UserDefaults
+         get { self.bool(forKey: #function) }
+         set { self.set(newValue, forKey: #function) }
+     }
+-    @objc var acctFileChecksum: String? {
++    @objc var importedAccountDigest: String? {
+         get { self.string(forKey: #function) }
+         set { self.set(newValue, forKey: #function) }
+     }
+diff --git a/AltStore/LaunchViewController.swift b/AltStore/LaunchViewController.swift
+index 2a346285..8ff22633 100644
+--- a/AltStore/LaunchViewController.swift
++++ b/AltStore/LaunchViewController.swift
+@@ -103,10 +103,31 @@ final class LaunchViewController: UIViewController {
+     func detectAndImportAccountFile() {
+         let accountFileURL = FileManager.default.documentsDirectory.appendingPathComponent(AppConstants.accountConfigurationFileName)
+         guard FileManager.default.fileExists(atPath: accountFileURL.path) else { return }
++
++        // OTF: siboot leaves a plain file here after installing SideStore. Only its anisette
++        // identity is taken, and the file is deleted.
++        let signedIn = Keychain.shared.appleIDXcodeToken != nil || Keychain.shared.appleIDAdsid != nil
++        switch AnisetteIdentityHandoff.consume(fileAt: accountFileURL, into: KeychainAnisetteIdentity(), signedIn: signedIn) {
++        case .adopted(let identifier):
++            UserDefaults.standard.set(identifier, forKey: "otfSharedAnisetteIdentifier")
++            debugLog("[LaunchViewController] Took over siboot's anisette identity.")
++            showHandoffNotice(NSLocalizedString("The sign-in identity from siboot was taken over. Now sign in with your Apple ID and password.", comment: ""))
++            return
++        case .damaged:
++            debugLog("[LaunchViewController] siboot's account file was damaged; deleted, nothing changed.")
++            showHandoffNotice(NSLocalizedString("The account file from siboot was damaged, so it was deleted. Nothing else changed.", comment: ""))
++            return
++        case .keptSignedIn:
++            debugLog("[LaunchViewController] Already signed in: siboot's account file deleted unused.")
++            return
++        case .notPlain:
++            break
++        }
++
+         guard let data = try? Data(contentsOf: accountFileURL) else { return }
+         
+         let checksum = SHA256.hash(data: data).compactMap { String(format: "%02x", $0) }.joined()
+-        guard checksum != UserDefaults.standard.acctFileChecksum else {
++        guard checksum != UserDefaults.standard.importedAccountDigest else {
+             debugLog("[LaunchViewController] Skipping import for \(accountFileURL.lastPathComponent): checksum unchanged.")
+             return
+         }
+@@ -115,6 +136,19 @@ final class LaunchViewController: UIViewController {
+         self.present(alert, animated: true)
+     }
+ 
++    private func showHandoffNotice(_ message: String) {
++        Task { @MainActor in
++            // The launch screen is replaced soon after start, so present from whatever is on top by then.
++            try? await Task.sleep(nanoseconds: 3_000_000_000)
++            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
++            var top = windows.first { $0.isKeyWindow }?.rootViewController
++            while let presented = top?.presentedViewController { top = presented }
++            let alert = UIAlertController(title: "SideStore", message: message, preferredStyle: .alert)
++            alert.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: ""), style: .default))
++            top?.present(alert, animated: true)
++        }
++    }
++
+     @MainActor
+     func handleLaunchError(_ error: Error, retryCallback: (() async -> Void)? = nil) {
+         let (title, message, extraActions) = self.parseLaunchErrorDetails(error, retryCallback: retryCallback)
+diff --git a/SideStore/Core/Anisette/AnisetteProvider.swift b/SideStore/Core/Anisette/AnisetteProvider.swift
+index 906fb790..f4b3a9a5 100644
+--- a/SideStore/Core/Anisette/AnisetteProvider.swift
++++ b/SideStore/Core/Anisette/AnisetteProvider.swift
+@@ -46,11 +46,12 @@ enum AnisetteProvider {
+         let startIndex = servers.firstIndex(where: { $0.absoluteString == lastServer }) ?? 0
+ 
+         let provider = SideSign.AnisetteDataManager.shared
+-        let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
+         let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
+ 
+         func attempt(existingAdiBlob: Data?) async throws -> (ALTAnisetteData, Data?) {
+-            try await provider.fetchAnisetteDataWithFailover(
++            // Read on every attempt: a retry may use a new identifier.
++            let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
++            return try await provider.fetchAnisetteDataWithFailover(
+                 servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
+                 startIndex: startIndex,
+                 identifier: identifier,
+@@ -93,19 +94,19 @@ enum AnisetteProvider {
+             // exchange. Clear it (everything else is kept) and retry exactly once -
+             // the automatic equivalent of "Reset adi.pb". Bounded: at most one extra
+             // attempt, and only when a stored adi.pb existed and the fetch failed.
+-            guard let storedBlob = AnisetteConfigManager.shared.anisetteAdiBlob else { throw error }
++            guard AnisetteConfigManager.shared.anisetteAdiBlob != nil else { throw error }
+             debugLog("[AnisetteProvider] Anisette fetch failed (\(error.localizedDescription)); clearing stored adi.pb and retrying once...")
+-            AnisetteConfigManager.shared.anisetteAdiBlob = nil
+-            do {
++            // A failed retry may only be the network: the stored identity survives it. An identity
++            // shared with siboot is not provisioned again (see AnisetteIdentityHandoff).
++            return try await AnisetteIdentityHandoff.fetchWithNewProvisioning(
++                store: KeychainAnisetteIdentity(),
++                shared: UserDefaults.standard.string(forKey: "otfSharedAnisetteIdentifier")
++            ) {
+                 let (anisetteData, newAdiBlob) = try await attempt(existingAdiBlob: nil)
+                 if let freshBlob = newAdiBlob {
+                     AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
+                 }
+                 return anisetteData
+-            } catch {
+-                // It may only be the network. A working identity must survive a failed refresh.
+-                AnisetteConfigManager.shared.anisetteAdiBlob = storedBlob
+-                throw error
+             }
+         }
+     }
+diff --git a/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift b/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift
+index 38c5669f..8d5ec9bc 100644
+--- a/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift
++++ b/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift
+@@ -73,7 +73,7 @@ class ImportAccountAlertController: UIAlertController {
+             Task { @MainActor in
+                 do {
+                     let account = try await ImportExport.importAccount(data, filePassword: password)
+-                    UserDefaults.standard.acctFileChecksum = checksum
++                    UserDefaults.standard.importedAccountDigest = checksum
+                     let toastView = ToastView(
+                         text: NSLocalizedString("Successfully imported '\(account.email)'!", comment: ""),
+                         detailText: "SideStore should be fully operational!"

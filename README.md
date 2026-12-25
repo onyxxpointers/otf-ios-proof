@@ -36,6 +36,14 @@ Swift packages are pinned by SideStore's committed `Package.resolved`.
   Ciro Lo Sapio (commit `1250b328`, closed unmerged). Changed here: 7 tries instead of 3; only
   -29004, and never after Apple has accepted the password, so no wrong password or verification
   code is sent twice; a failed anisette refresh puts the old adi.pb back. Adds tests.
+- `sidestore-siboot-handoff.patch` and `sidesign-identity-handoff.patch`: after installing
+  SideStore, siboot can leave `Account.sideconf` (plain JSON: e-mail address, signing
+  certificate with its password, anisette identity; no Apple ID password) in SideStore's
+  Documents. At the next start only the anisette identity is taken from it, only if nobody is
+  signed in, and the file is deleted. A damaged file changes nothing. A taken-over identity is
+  never provisioned a second time (siboot keeps using it). The upstream defaults key
+  `acctFileChecksum` is renamed, because siboot leaves the file only for builds without that
+  text. Adds tests.
 - `sidesign-test-import.patch` (tests only): adds the `import Foundation` that upstream's
   `SideSignTests.swift` is missing; without it the upstream tests do not compile.
 
