@@ -1,37 +1,51 @@
 diff --git a/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift b/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift
 new file mode 100644
-index 0000000..a3aa839
+index 0000000..57d52fb
 --- /dev/null
 +++ b/Sources/DeveloperPortal/AnisetteIdentityHandoff.swift
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,107 @@
 +//
 +//  AnisetteIdentityHandoff.swift
 +//  SideSign
 +//
 +//  Added by OTF. After installing SideStore, siboot can leave `Account.sideconf` (plain JSON)
-+//  in its Documents. Only the anisette identity is taken from it, because Apple has already
-+//  accepted that one. No password is in the file, and the certificate in it is not imported.
++//  in its Documents. Two things are taken from it: the anisette identity, because Apple has
++//  already accepted that one, and siboot's signing certificate, so that both apps sign with
++//  the same one and neither has to revoke. No password for the Apple ID is read or kept.
 +//
 +
 +import Foundation
 +
 +public enum AnisetteIdentityHandoff {
++    public struct Handoff: Sendable, Equatable {
++        public let identifier: String
++        public let adiBlob: String
++        /// siboot's certificate with its key; nil when absent, unreadable or expired.
++        public let certificate: KeyStore?
++    }
++
++    public enum File: Sendable, Equatable {
++        /// Not plain JSON: SideStore's own encrypted export, or no readable file.
++        case notPlain
++        case damaged
++        case handoff(Handoff)
++    }
++
 +    public enum Outcome: Equatable {
 +        case adopted(identifier: String)
 +        /// Signed in already: the identity in use is proven and its token belongs to it.
 +        case keptSignedIn
 +        case damaged
-+        /// Not plain JSON: SideStore's own encrypted export, or no readable file.
 +        case notPlain
 +    }
 +
-+    /// Reads the file and, unless it is not siboot's kind, deletes it: it holds a signing key.
-+    /// The stored identity changes only for `.adopted`.
-+    public static func consume(fileAt url: URL, into store: any AnisetteIdentityStore, signedIn: Bool) -> Outcome {
++    /// Reads siboot's file and deletes it before looking inside, so that it is gone even if
++    /// anything after this fails: it holds a signing key. Other files are left alone.
++    public static func take(fileAt url: URL, now: Date = Date()) -> File {
 +        guard let data = try? Data(contentsOf: url),
 +              let text = String(data: data, encoding: .utf8),
 +              text.drop(while: \.isWhitespace).first == "{" else { return .notPlain }
-+        defer { try? FileManager.default.removeItem(at: url) }
++        try? FileManager.default.removeItem(at: url)
 +
 +        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
 +              let identifier = object["anisetteIdentifier"] as? String,
@@ -40,11 +54,40 @@ index 0000000..a3aa839
 +              let blob = Data(base64Encoded: adiBlob), !blob.isEmpty
 +        else { return .damaged }
 +
-+        guard !signedIn else { return .keptSignedIn }
-+        store.identifier = identifier
-+        store.adiBlob = adiBlob
-+        store.forgetCached()
-+        return .adopted(identifier: identifier)
++        var certificate: KeyStore?
++        if let encoded = object["certificateData"] as? String, let p12 = Data(base64Encoded: encoded),
++           let parsed = try? KeyStore(p12Data: p12, password: object["certificatePassword"] as? String),
++           !parsed.privateKey.isEmpty, parsed.certificate.expiryDate > now {
++            certificate = parsed
++        }
++        return .handoff(Handoff(identifier: identifier, adiBlob: adiBlob, certificate: certificate))
++    }
++
++    /// Stores the identity. It changes only for `.adopted`.
++    public static func apply(_ file: File, into store: any AnisetteIdentityStore, signedIn: Bool) -> Outcome {
++        switch file {
++        case .notPlain: return .notPlain
++        case .damaged: return .damaged
++        case .handoff(let handoff):
++            guard !signedIn else { return .keptSignedIn }
++            store.identifier = handoff.identifier
++            store.adiBlob = handoff.adiBlob
++            store.forgetCached()
++            return .adopted(identifier: handoff.identifier)
++        }
++    }
++
++    /// siboot's certificate, to sign with only when the signed-in team lists it among its valid
++    /// certificates; the portal's details for it are filled in. Otherwise nil.
++    public static func certificate(_ taken: KeyStore, listedIn portal: [X509Certificate], now: Date = Date()) -> KeyStore? {
++        guard taken.certificate.expiryDate > now,
++              let listed = portal.first(where: { $0.serialNumber.lowercased() == taken.serialNumber.lowercased() })
++        else { return nil }
++        var certificate = taken
++        certificate.machineIdentifier = listed.machineIdentifier
++        certificate.machineName = listed.machineName
++        certificate.requesterEmail = listed.requesterEmail
++        return certificate
 +    }
 +
 +    /// Fetches again without the stored adi.pb. siboot signs in with the shared identifier, so
@@ -70,13 +113,18 @@ index 0000000..a3aa839
 +}
 diff --git a/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift b/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift
 new file mode 100644
-index 0000000..0851a88
+index 0000000..c756663
 --- /dev/null
 +++ b/Tests/SideSignTests/AnisetteIdentityHandoffTests.swift
-@@ -0,0 +1,120 @@
+@@ -0,0 +1,182 @@
 +import Foundation
 +import Testing
 +@testable import SideSign
++
++// Throwaway test certificates, packed by siboot's own .p12 writer; password "TEST-MACHINE-ID".
++private let validP12 = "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"
++private let expiredP12 = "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"
++private let otherP12 = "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"
 +
 +private final class Store: AnisetteIdentityStore {
 +    var identifier: String? = "present-id"
@@ -88,8 +136,9 @@ index 0000000..0851a88
 +private let sharedIdentifier = Data((1...16).map { UInt8($0) }).base64EncodedString()
 +private let sharedBlob = Data("provisioned".utf8).base64EncodedString()
 +
-+private func siboot(identifier: String = sharedIdentifier, blob: String = sharedBlob) -> String {
-+    #"{"version":"2.0","email":"a@example.com","certificateData":"AAAA","certType":"encrypted","certificatePassword":"x","anisetteIdentifier":"\#(identifier)","anisetteAdiBlob":"\#(blob)"}"#
++private func siboot(identifier: String = sharedIdentifier, blob: String = sharedBlob,
++                    p12: String = validP12, password: String = "TEST-MACHINE-ID") -> String {
++    #"{"version":"2.0","email":"a@example.com","certificateData":"\#(p12)","certType":"encrypted","certificatePassword":"\#(password)","anisetteIdentifier":"\#(identifier)","anisetteAdiBlob":"\#(blob)"}"#
 +}
 +
 +private func file(_ contents: Data) throws -> URL {
@@ -100,30 +149,88 @@ index 0000000..0851a88
 +
 +private func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 +
++private func keyStore(_ p12: String) throws -> KeyStore {
++    try KeyStore(p12Data: #require(Data(base64Encoded: p12)), password: "TEST-MACHINE-ID")
++}
++
++private func take(_ contents: String) throws -> AnisetteIdentityHandoff.File {
++    let url = try file(Data(contents.utf8))
++    let taken = AnisetteIdentityHandoff.take(fileAt: url)
++    #expect(!exists(url))
++    return taken
++}
++
++private func certificate(in file: AnisetteIdentityHandoff.File) -> KeyStore? {
++    guard case .handoff(let handoff) = file else { return nil }
++    return handoff.certificate
++}
++
 +@Suite("Anisette identity handoff")
 +struct AnisetteIdentityHandoffTests {
 +
 +    @Test
-+    func siboots_identity_is_taken_and_the_file_deleted() throws {
++    func siboots_identity_and_certificate_are_taken_and_the_file_deleted() throws {
 +        let store = Store()
-+        let url = try file(Data(siboot().utf8))
-+        let outcome = AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false)
-+        #expect(outcome == .adopted(identifier: sharedIdentifier))
++        let taken = try take(siboot())
++        let found = try #require(certificate(in: taken))
++        #expect(found.serialNumber == (try keyStore(validP12)).serialNumber)
++        #expect(!found.privateKey.isEmpty)
++        #expect(AnisetteIdentityHandoff.apply(taken, into: store, signedIn: false) == .adopted(identifier: sharedIdentifier))
 +        #expect(store.identifier == sharedIdentifier)
 +        #expect(store.adiBlob == sharedBlob)
 +        #expect(store.forgot == 1)
-+        #expect(!exists(url))
 +    }
 +
 +    @Test
-+    func a_signed_in_install_keeps_its_identity() throws {
++    func already_signed_in_keeps_the_identity_but_still_offers_the_certificate() throws {
 +        let store = Store()
-+        let url = try file(Data(siboot().utf8))
-+        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: true) == .keptSignedIn)
++        let taken = try take(siboot())
++        #expect(AnisetteIdentityHandoff.apply(taken, into: store, signedIn: true) == .keptSignedIn)
 +        #expect(store.identifier == "present-id")
 +        #expect(store.adiBlob == "present-blob")
 +        #expect(store.forgot == 0)
-+        #expect(!exists(url))
++        #expect(certificate(in: taken) != nil)
++    }
++
++    @Test
++    func a_certificate_the_team_lists_is_used_with_the_portals_details() throws {
++        let taken = try keyStore(validP12)
++        var listed = taken.certificate
++        listed.machineIdentifier = "PORTAL-MACHINE"
++        let others = try keyStore(otherP12).certificate
++        let used = try #require(AnisetteIdentityHandoff.certificate(taken, listedIn: [others, listed]))
++        #expect(used.serialNumber == taken.serialNumber)
++        #expect(used.privateKey == taken.privateKey)
++        #expect(used.machineIdentifier == "PORTAL-MACHINE")
++    }
++
++    @Test
++    func a_certificate_the_team_does_not_list_is_not_used() throws {
++        let taken = try keyStore(validP12)
++        #expect(AnisetteIdentityHandoff.certificate(taken, listedIn: [try keyStore(otherP12).certificate]) == nil)
++        #expect(AnisetteIdentityHandoff.certificate(taken, listedIn: []) == nil)
++    }
++
++    @Test
++    func an_expired_certificate_is_neither_kept_nor_used() throws {
++        let taken = try take(siboot(p12: expiredP12))
++        #expect(certificate(in: taken) == nil)
++        let old = try keyStore(expiredP12)
++        #expect(AnisetteIdentityHandoff.certificate(old, listedIn: [old.certificate]) == nil)
++        // The identity is still good.
++        #expect(AnisetteIdentityHandoff.apply(taken, into: Store(), signedIn: false) == .adopted(identifier: sharedIdentifier))
++    }
++
++    @Test(arguments: [
++        siboot(p12: "AAAA"),
++        siboot(p12: "not base64!"),
++        siboot(p12: String(validP12.prefix(400))),
++        siboot(password: "wrong"),
++    ])
++    func a_damaged_certificate_is_dropped_and_the_identity_still_taken(contents: String) throws {
++        let taken = try take(contents)
++        #expect(certificate(in: taken) == nil)
++        #expect(AnisetteIdentityHandoff.apply(taken, into: Store(), signedIn: false) == .adopted(identifier: sharedIdentifier))
 +    }
 +
 +    @Test(arguments: [
@@ -136,22 +243,20 @@ index 0000000..0851a88
 +        siboot(blob: ""),
 +        siboot(blob: "not base64!"),
 +    ])
-+    func a_damaged_file_changes_nothing(contents: String) throws {
++    func a_damaged_file_is_deleted_and_changes_nothing(contents: String) throws {
 +        let store = Store()
-+        let url = try file(Data(contents.utf8))
-+        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false) == .damaged)
++        let taken = try take(contents)
++        #expect(taken == .damaged)
++        #expect(AnisetteIdentityHandoff.apply(taken, into: store, signedIn: false) == .damaged)
 +        #expect(store.identifier == "present-id")
 +        #expect(store.adiBlob == "present-blob")
 +        #expect(store.forgot == 0)
-+        #expect(!exists(url))
 +    }
 +
 +    @Test(arguments: [Data([0x9c, 0xff, 0x00, 0x81]), Data([0x7b, 0xff, 0xfe, 0x00]), Data("hello".utf8), Data()])
 +    func other_files_are_left_for_sidestores_importer(contents: Data) throws {
-+        let store = Store()
 +        let url = try file(contents)
-+        #expect(AnisetteIdentityHandoff.consume(fileAt: url, into: store, signedIn: false) == .notPlain)
-+        #expect(store.identifier == "present-id")
++        #expect(AnisetteIdentityHandoff.take(fileAt: url) == .notPlain)
 +        #expect(exists(url))
 +        try FileManager.default.removeItem(at: url)
 +    }

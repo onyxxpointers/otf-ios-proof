@@ -1,3 +1,45 @@
+diff --git a/AltStore/AppDelegate.swift b/AltStore/AppDelegate.swift
+index eb41f3e3..fbe3d5db 100644
+--- a/AltStore/AppDelegate.swift
++++ b/AltStore/AppDelegate.swift
+@@ -76,6 +76,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
+ 
+     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool
+     {
++        // OTF: before anything else, so that siboot's file never outlives the first start.
++        let sibootFile = SibootHandoff.take()
++
+         // navigation bar buttons spacing is too much (so hack it to use minimal spacing)
+         // this is swift-5 specific behavior and might change
+         // https://stackoverflow.com/a/64988363/11971304
+@@ -197,6 +200,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
+             {
+                 debugLog("Failed to start DatabaseManager. Error: \(error)")
+             }
++
++            // OTF: after the clean-up above.
++            await SibootHandoff.apply(sibootFile)
+         }
+         
+         self.setTintColor()
+diff --git a/AltStore/Core/Components/Keychain.swift b/AltStore/Core/Components/Keychain.swift
+index bb4133fd..d1cc3eb8 100644
+--- a/AltStore/Core/Components/Keychain.swift
++++ b/AltStore/Core/Components/Keychain.swift
+@@ -65,6 +65,13 @@ public class Keychain
+     
+     @KeychainItem(key: "signingCertificatePassword")
+     public var signingCertificatePassword: String?
++
++    // OTF: siboot's certificate, waiting for the signed-in team to list it.
++    @KeychainItem(key: "otfHandoffCertificate")
++    public var otfHandoffCertificate: Data?
++
++    @KeychainItem(key: "otfHandoffCertificatePassword")
++    public var otfHandoffCertificatePassword: String?
+     
+     // TODO: mahee96: remove legacy keys in later versions after 0.6.4 coz by now our migrations should be effectively moved all
+     // Legacy
 diff --git a/AltStore/Core/Extensions/UserDefaults+AltStore.swift b/AltStore/Core/Extensions/UserDefaults+AltStore.swift
 index 9c7201ed..44a55226 100644
 --- a/AltStore/Core/Extensions/UserDefaults+AltStore.swift
@@ -12,33 +54,13 @@ index 9c7201ed..44a55226 100644
          set { self.set(newValue, forKey: #function) }
      }
 diff --git a/AltStore/LaunchViewController.swift b/AltStore/LaunchViewController.swift
-index 2a346285..8ff22633 100644
+index 2a346285..0afe71dc 100644
 --- a/AltStore/LaunchViewController.swift
 +++ b/AltStore/LaunchViewController.swift
-@@ -103,10 +103,31 @@ final class LaunchViewController: UIViewController {
+@@ -103,10 +103,11 @@ final class LaunchViewController: UIViewController {
      func detectAndImportAccountFile() {
          let accountFileURL = FileManager.default.documentsDirectory.appendingPathComponent(AppConstants.accountConfigurationFileName)
          guard FileManager.default.fileExists(atPath: accountFileURL.path) else { return }
-+
-+        // OTF: siboot leaves a plain file here after installing SideStore. Only its anisette
-+        // identity is taken, and the file is deleted.
-+        let signedIn = Keychain.shared.appleIDXcodeToken != nil || Keychain.shared.appleIDAdsid != nil
-+        switch AnisetteIdentityHandoff.consume(fileAt: accountFileURL, into: KeychainAnisetteIdentity(), signedIn: signedIn) {
-+        case .adopted(let identifier):
-+            UserDefaults.standard.set(identifier, forKey: "otfSharedAnisetteIdentifier")
-+            debugLog("[LaunchViewController] Took over siboot's anisette identity.")
-+            showHandoffNotice(NSLocalizedString("The sign-in identity from siboot was taken over. Now sign in with your Apple ID and password.", comment: ""))
-+            return
-+        case .damaged:
-+            debugLog("[LaunchViewController] siboot's account file was damaged; deleted, nothing changed.")
-+            showHandoffNotice(NSLocalizedString("The account file from siboot was damaged, so it was deleted. Nothing else changed.", comment: ""))
-+            return
-+        case .keptSignedIn:
-+            debugLog("[LaunchViewController] Already signed in: siboot's account file deleted unused.")
-+            return
-+        case .notPlain:
-+            break
-+        }
 +
          guard let data = try? Data(contentsOf: accountFileURL) else { return }
          
@@ -48,11 +70,58 @@ index 2a346285..8ff22633 100644
              debugLog("[LaunchViewController] Skipping import for \(accountFileURL.lastPathComponent): checksum unchanged.")
              return
          }
-@@ -115,6 +136,19 @@ final class LaunchViewController: UIViewController {
-         self.present(alert, animated: true)
+@@ -262,3 +263,63 @@ final class LaunchViewController: UIViewController {
+         }
      }
- 
-+    private func showHandoffNotice(_ message: String) {
+ }
++
++/// OTF: siboot leaves a plain file in Documents after installing SideStore. See
++/// `AnisetteIdentityHandoff` in SideSign.
++enum SibootHandoff {
++    /// First thing at every launch: reads the file and deletes it.
++    static func take() -> AnisetteIdentityHandoff.File {
++        AnisetteIdentityHandoff.take(fileAt: FileManager.default.documentsDirectory
++            .appendingPathComponent(AppConstants.accountConfigurationFileName))
++    }
++
++    /// After the first-launch clean-up, which clears the Keychain and would undo this.
++    @MainActor
++    static func apply(_ file: AnisetteIdentityHandoff.File) {
++        let signedIn = Keychain.shared.appleIDXcodeToken != nil || Keychain.shared.appleIDAdsid != nil
++        let outcome = AnisetteIdentityHandoff.apply(file, into: KeychainAnisetteIdentity(), signedIn: signedIn)
++
++        // Kept apart from the certificate in use. It is used only once the signed-in team
++        // lists it (CertificateProvisioningFlow).
++        var certificateKept = false
++        if case .handoff(let handoff) = file, let certificate = handoff.certificate {
++            let password = certificate.serialNumber
++            if let p12 = try? CertificateManager.convert(certificate, password: password) {
++                Keychain.shared.otfHandoffCertificatePassword = password
++                Keychain.shared.otfHandoffCertificate = p12
++                certificateKept = true
++            }
++        }
++
++        switch outcome {
++        case .adopted(let identifier):
++            UserDefaults.standard.set(identifier, forKey: "otfSharedAnisetteIdentifier")
++            debugLog("[SibootHandoff] Took over siboot's anisette identity; certificate kept: \(certificateKept).")
++            showNotice(NSLocalizedString("The sign-in identity from siboot was taken over. Now sign in with your Apple ID and password.", comment: ""))
++        case .keptSignedIn:
++            debugLog("[SibootHandoff] Already signed in; certificate kept: \(certificateKept).")
++            if certificateKept && Keychain.shared.signingCertificate == nil {
++                showNotice(NSLocalizedString("siboot's signing certificate was received. To use it, open Settings and finish the pending action, or sign out and sign in again.", comment: ""))
++            }
++        case .damaged:
++            debugLog("[SibootHandoff] siboot's account file was damaged; deleted, nothing changed.")
++            showNotice(NSLocalizedString("The account file from siboot was damaged, so it was deleted. Nothing else changed.", comment: ""))
++        case .notPlain:
++            break
++        }
++    }
++
++    @MainActor
++    private static func showNotice(_ message: String) {
 +        Task { @MainActor in
 +            // The launch screen is replaced soon after start, so present from whatever is on top by then.
 +            try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -64,10 +133,7 @@ index 2a346285..8ff22633 100644
 +            top?.present(alert, animated: true)
 +        }
 +    }
-+
-     @MainActor
-     func handleLaunchError(_ error: Error, retryCallback: (() async -> Void)? = nil) {
-         let (title, message, extraActions) = self.parseLaunchErrorDetails(error, retryCallback: retryCallback)
++}
 diff --git a/SideStore/Core/Anisette/AnisetteProvider.swift b/SideStore/Core/Anisette/AnisetteProvider.swift
 index 906fb790..f4b3a9a5 100644
 --- a/SideStore/Core/Anisette/AnisetteProvider.swift
@@ -113,6 +179,69 @@ index 906fb790..f4b3a9a5 100644
 -                throw error
              }
          }
+     }
+diff --git a/SideStore/Core/Auth/Flows/CertificateProvisioningFlow.swift b/SideStore/Core/Auth/Flows/CertificateProvisioningFlow.swift
+index 9412a17c..45c632a4 100644
+--- a/SideStore/Core/Auth/Flows/CertificateProvisioningFlow.swift
++++ b/SideStore/Core/Auth/Flows/CertificateProvisioningFlow.swift
+@@ -94,6 +94,16 @@ final class CertificateProvisioningFlow: @unchecked Sendable {
+             }
+             return keyStoreCert
+         }
++
++        // OTF: siboot's certificate, if this team lists it. Both then sign with it and nothing
++        // has to be revoked. Otherwise SideStore goes on as usual.
++        if let data = Keychain.shared.otfHandoffCertificate,
++           let taken = try? CertificateManager.parse(data, password: Keychain.shared.otfHandoffCertificatePassword),
++           let certificate = AnisetteIdentityHandoff.certificate(taken, listedIn: portalCertificates)
++        {
++            debugLog("[CertificateProvisioningFlow] Using siboot's certificate (\(certificate.serialNumber)).")
++            return certificate
++        }
+         
+         if let mainBundleCertSerial = mainBundleCertSerial,
+            let certificate = portalCertificates.first(where: { $0.serialNumber.lowercased() == mainBundleCertSerial.lowercased() }),
+diff --git a/SideStore/Handlers/SignInFlowHandler.swift b/SideStore/Handlers/SignInFlowHandler.swift
+index c8d2ef02..be4f6756 100644
+--- a/SideStore/Handlers/SignInFlowHandler.swift
++++ b/SideStore/Handlers/SignInFlowHandler.swift
+@@ -453,7 +453,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
+         return try await withCheckedThrowingContinuation { continuation in
+             let alertController = UIAlertController(
+                 title: NSLocalizedString("Revoke Certificates", comment: ""),
+-                message: NSLocalizedString("Select iOS Development certificate(s) to revoke:", comment: ""),
++                message: NSLocalizedString("Apps installed with siboot, SideStore too, will stop opening until installed again.", comment: ""),
+                 preferredStyle: .alert
+             )
+             
+@@ -509,6 +509,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
+             
+             alertController.addAction(cancelAction)
+             alertController.addAction(revokeAction)
++            alertController.preferredAction = cancelAction
+             
+             self.present(alertController)
+         }
+diff --git a/SideStore/Views/Settings/Advanced/Certificates/CertificatesView.swift b/SideStore/Views/Settings/Advanced/Certificates/CertificatesView.swift
+index 99e5a8df..0d2b7974 100644
+--- a/SideStore/Views/Settings/Advanced/Certificates/CertificatesView.swift
++++ b/SideStore/Views/Settings/Advanced/Certificates/CertificatesView.swift
+@@ -301,7 +301,7 @@ struct CertificatesView: View {
+         
+         let alertController = UIAlertController(
+             title: NSLocalizedString("Revoke Certificate", comment: ""),
+-            message: NSLocalizedString("Are you sure you want to revoke this certificate? This will permanently delete the certificate on Apple's servers.", comment: ""),
++            message: NSLocalizedString("Are you sure you want to revoke this certificate? This will permanently delete the certificate on Apple's servers. Apps installed with siboot, SideStore too, will stop opening until installed again.", comment: ""),
+             preferredStyle: .alert
+         )
+         
+@@ -315,6 +315,7 @@ struct CertificatesView: View {
+         
+         alertController.addAction(cancelAction)
+         alertController.addAction(revokeAction)
++        alertController.preferredAction = cancelAction
+         
+         presentingViewController?.present(alertController, animated: true)
      }
 diff --git a/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift b/SideStore/Views/Settings/Auth/ImportAccountAlertController.swift
 index 38c5669f..8d5ec9bc 100644

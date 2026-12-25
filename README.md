@@ -39,11 +39,13 @@ Swift packages are pinned by SideStore's committed `Package.resolved`.
 - `sidestore-siboot-handoff.patch` and `sidesign-identity-handoff.patch`: after installing
   SideStore, siboot can leave `Account.sideconf` (plain JSON: e-mail address, signing
   certificate with its password, anisette identity; no Apple ID password) in SideStore's
-  Documents. At the next start only the anisette identity is taken from it, only if nobody is
-  signed in, and the file is deleted. A damaged file changes nothing. A taken-over identity is
-  never provisioned a second time (siboot keeps using it). The upstream defaults key
-  `acctFileChecksum` is renamed, because siboot leaves the file only for builds without that
-  text. Adds tests.
+  Documents. SideStore reads it first thing at launch and deletes it before looking inside.
+  The anisette identity is taken only if nobody is signed in, and is never provisioned a second
+  time (siboot keeps using it). The certificate and key are kept in the Keychain and used only
+  once the signed-in team lists the certificate; otherwise SideStore goes on as usual. A damaged
+  file changes nothing. The boxes that revoke a certificate say what that does, with Cancel as
+  the default. The upstream defaults key `acctFileChecksum` is renamed, because siboot leaves
+  the file only for builds without that text. Adds tests.
 - `sidesign-test-import.patch` (tests only): adds the `import Foundation` that upstream's
   `SideSignTests.swift` is missing; without it the upstream tests do not compile.
 

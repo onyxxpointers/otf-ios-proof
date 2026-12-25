@@ -221,7 +221,9 @@ jobs:
                    "SideStoreRefreshAllRequested" "SideStorePerformRefreshAll" \
                    "Sanitized client info OS label" "Adopted existing Remote Pairing file" \
                    "Apple refused the anisette identity" \
-                   "The sign-in identity from siboot was taken over"; do
+                   "The sign-in identity from siboot was taken over" \
+                   "Using siboot's certificate" \
+                   "Apps installed with siboot, SideStore too, will stop opening until installed again."; do
             grep -qF -- "$s" ../strings.txt || { echo "missing from binary: $s"; exit 1; }
             echo "in binary: $s"
           done
