@@ -101,6 +101,8 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             body = None
         if self.path == "/_mode":
+            # A locked page holds only for the call that asks for it.
+            MODE.pop("locked", None)
             MODE.update(body)
             LOG.clear()
             return self.reply(200, b"{}")
