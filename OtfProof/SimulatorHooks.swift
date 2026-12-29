@@ -20,6 +20,10 @@ enum SimulatorHooks {
             UserDefaults.standard.removeObject(forKey: RenewalCenter.snoozeKey)
         }
         if let code = env["OTF_TEST_SYNC_CODE"] { SyncCode.store(code) }
+        if env["OTF_TEST_CLEAR_PAY"] == "1" {
+            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            try? FileManager.default.removeItem(at: support.appendingPathComponent("pay"))
+        }
         if env["OTF_RUN_INTENTS"] == "1" {
             Task {
                 try? await Task.sleep(for: .seconds(3))

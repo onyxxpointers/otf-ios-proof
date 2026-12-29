@@ -22,7 +22,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     private var loaded = false
     private var observer: NSObjectProtocol?
     private var timerWork: Task<Void, Never>?
-    private var pay = PayInbox()
+    private var payments = WaitingPayments(file: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("pay/waiting.json"))
 
     override init() {
         super.init()
@@ -46,6 +47,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     private func addUserScripts(_ controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: timerWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: payWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     }
 
     /// JavaScript only ever runs in the dashboard's own page.
@@ -97,6 +99,30 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             if (key === 'otfTimer' && this === window.localStorage) window.webkit.messageHandlers.otfNative.postMessage({ cmd: 'timerState' });
           };
         });
+        """
+    }
+
+    /// The page takes a payment off its address once it is unlocked and has read it, which is
+    /// what confirms it here. A closed sheet is when the next one may be handed over.
+    private var payWatchScript: String {
+        """
+        if (\(originTest)) (function () {
+          var send = function (m) { window.webkit.messageHandlers.otfNative.postMessage(m); };
+          var replace = History.prototype.replaceState;
+          History.prototype.replaceState = function () {
+            var before = location.hash;
+            var out = replace.apply(this, arguments);
+            if (before.indexOf('#pay?') === 0 && location.hash.indexOf('#pay?') !== 0) send({ cmd: 'payTaken', q: before.slice(5) });
+            return out;
+          };
+          // The document itself is watched: its root element may not be there yet.
+          var open = false;
+          new MutationObserver(function () {
+            var now = !!document.documentElement && document.documentElement.classList.contains('has-overlay');
+            if (open && !now) send({ cmd: 'overlayClosed' });
+            open = now;
+          }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+        })();
         """
     }
 
@@ -169,6 +195,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        payments.pageReloaded()
         grabCode()
         openPending()
         commandsChanged()
@@ -179,6 +206,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loaded = false
+        payments.pageReloaded()
         webView.reload()
     }
 
@@ -189,15 +217,24 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     /// From the otfproof://pay link or the Shortcuts action, also before the page exists.
     func openPay(_ query: String) {
-        pay.put(query)
+        payments.add(query)
         openPending()
     }
 
     private func sendPay() {
-        guard let web, policy.allows(web.url), let query = pay.take() else { return }
-        web.evaluateJavaScript(PayLink.script(query)) { [weak self] _, error in
-            guard error != nil else { return }
-            MainActor.assumeIsolated { self?.pay.giveBack(query) }
+        guard let web, policy.allows(web.url), let query = payments.handOver() else { return }
+        web.evaluateJavaScript(PayLink.script(query)) { [weak self] value, _ in
+            guard value as? Bool != true else { return }
+            MainActor.assumeIsolated { self?.payments.notDelivered(query) }
+        }
+    }
+
+    /// Not at once: the form of the one just taken has to open first, and the second tap of a
+    /// double tap on Save must not reach the next one.
+    private func sendPayShortly(_ seconds: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            openPending()
         }
     }
 
@@ -300,6 +337,12 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             RenewalPromptModel.shared.open()
         case .icons:
             RenewalPromptModel.shared.open(icons: true)
+        case .payTaken:
+            guard let q = dict["q"] as? String else { return }
+            payments.taken(q)
+            sendPayShortly(2)
+        case .overlayClosed:
+            sendPayShortly(1)
         case .reminders:
             guard let list = ReminderList(message: dict, calendar: Calendar(identifier: .gregorian)) else { return }
             ReminderCenter.replace(list)

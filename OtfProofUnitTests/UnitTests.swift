@@ -713,7 +713,8 @@ final class CommandQueueTests: XCTestCase {
 final class PageTests: XCTestCase {
     func testEveryMessageThePageSendsIsUnderstood() {
         for name in ["timerStart", "timerStop", "timerPause", "timerResume", "timerState", "restStart", "restAdjust", "restSkip", "reminders",
-                     "waterLog", "taskDone", "moneyLine", "moneyMoved", "storePasscode", "faceNow", "profileInfo", "renew"] {
+                     "waterLog", "taskDone", "moneyLine", "moneyMoved", "storePasscode", "faceNow", "profileInfo", "renew",
+                     "payTaken", "overlayClosed"] {
             XCTAssertNotNil(PageCommand(message: ["cmd": name]), name)
         }
         XCTAssertNil(PageCommand(message: ["cmd": "nope"]))
@@ -923,20 +924,6 @@ final class PayLinkTests: XCTestCase {
         XCTAssertEqual(back, nasty)
     }
 
-    func testEachPaymentIsHandedOverOnceAndTheNewestWins() {
-        var inbox = PayInbox()
-        XCTAssertNil(inbox.take())
-        inbox.put("a")
-        inbox.put("b")
-        XCTAssertEqual(inbox.take(), "b")
-        XCTAssertNil(inbox.take())
-        inbox.giveBack("b")
-        XCTAssertEqual(inbox.take(), "b")
-        inbox.put("c")
-        inbox.giveBack("b")
-        XCTAssertEqual(inbox.take(), "c")
-    }
-
     func testTheActionEncodesItsFields() {
         let q = built(" PLN 1,234.50 ", "A&B + C=D #1", "Visa")
         XCTAssertEqual(q, "amount=PLN%201%2C234.50&shop=A%26B%20%2B%20C%3DD%20%231&card=Visa&t=2026-12-25T10%3A00%3A00")
@@ -960,5 +947,88 @@ final class PayLinkTests: XCTestCase {
         XCTAssertLessThanOrEqual(q.count, PayLink.limit)
         XCTAssertEqual(value("amount", in: q), "12")
         XCTAssertNotNil(value("t", in: q))
+    }
+}
+
+final class WaitingPaymentsTests: XCTestCase {
+    private var folder = URL(fileURLWithPath: NSTemporaryDirectory())
+    private var file: URL { folder.appendingPathComponent("pay/waiting.json") }
+    private let day: TimeInterval = 86400
+    private let now = Date(timeIntervalSince1970: 1_798_000_000)
+
+    override func setUp() {
+        folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: folder) }
+
+    private func queue() -> WaitingPayments { WaitingPayments(file: file) }
+    private func held() -> [String] { queue().all(now: now).map(\.query) }
+
+    func testAPaymentSurvivesUntilThePageHasTakenIt() {
+        var before = queue()
+        before.add("amount=1", now: now)
+        XCTAssertEqual(before.handOver(now: now), "amount=1")
+        // The app is closed before the unlock; the next run hands it over again.
+        var after = queue()
+        XCTAssertEqual(after.handOver(now: now), "amount=1")
+        after.taken("amount=1", now: now)
+        XCTAssertEqual(held(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testOneAtATimeOldestFirstAndOncePerPage() {
+        var q = queue()
+        q.add("amount=1", now: now)
+        q.add("amount=2", now: now)
+        XCTAssertEqual(q.handOver(now: now), "amount=1")
+        XCTAssertNil(q.handOver(now: now), "the page still has one to take")
+        q.pageReloaded()
+        XCTAssertEqual(q.handOver(now: now), "amount=1")
+        q.notDelivered("amount=1")
+        XCTAssertEqual(q.handOver(now: now), "amount=1")
+        q.taken("amount=1", now: now)
+        XCTAssertEqual(q.handOver(now: now), "amount=2")
+        q.taken("amount=2", now: now)
+        XCTAssertNil(q.handOver(now: now))
+    }
+
+    func testTheSameLinkTwiceIsOnePayment() {
+        var q = queue()
+        q.add("amount=1", now: now)
+        q.add("amount=1", now: now)
+        XCTAssertEqual(held(), ["amount=1"])
+    }
+
+    func testAConfirmationMayComeBackEncodedDifferently() {
+        var q = queue()
+        q.add("shop=a'b%20c", now: now)
+        q.taken("shop=a%27b%20c", now: now)
+        XCTAssertEqual(held(), [])
+    }
+
+    func testOnlyTheNewestTwentyAreKept() {
+        var q = queue()
+        for n in 1...25 { q.add("amount=\(n)", now: now) }
+        XCTAssertEqual(held(), (6...25).map { "amount=\($0)" })
+    }
+
+    func testOldOnesAreDroppedAfterTwoWeeks() {
+        var q = queue()
+        q.add("amount=1", now: now - 15 * day)
+        q.add("amount=2", now: now - 13 * day)
+        XCTAssertEqual(held(), ["amount=2"])
+        XCTAssertEqual(q.handOver(now: now), "amount=2")
+    }
+
+    func testADamagedFileDoesNotStopNewPayments() throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: file)
+        var q = queue()
+        q.add("amount=1", now: now)
+        XCTAssertEqual(held(), ["amount=1"])
+    }
+
+    func testNothingIsHandedOverAnOpenSheet() {
+        XCTAssertTrue(PayLink.script("a=1").hasPrefix("document.documentElement.classList.contains('has-overlay') ? false : "))
     }
 }

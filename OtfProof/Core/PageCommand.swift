@@ -10,6 +10,8 @@ enum PageCommand: String, CaseIterable {
     case storePasscode, faceNow, profileInfo
     case renew, icons
     case reminders
+    /// Sent by the app's own script about a card payment (see `WaitingPayments`).
+    case payTaken, overlayClosed
 
     init?(message: [String: Any]) {
         guard let name = message["cmd"] as? String else { return nil }

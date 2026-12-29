@@ -12,7 +12,30 @@ PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <h1>stub dashboard</h1><button style="font-size:24px" onclick="remind(['a', 'b'])">Two reminders</button><button style="font-size:24px" onclick="remind(['b'])">One reminder</button><button style="font-size:24px" onclick="startTimer()">Start timer</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><br><button style="font-size:24px" onclick="shareFile()">Share a file</button><button style="font-size:24px" onclick="copyText()">Copy text</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
 <script>
 const send = m => window.webkit.messageHandlers.otfNative.postMessage(m);
-window.otfNativeOpen = (what, q) => fetch('/open', {method: 'POST', body: JSON.stringify({what, q})});
+// Takes a payment the way the site does: it waits in the address while locked, is taken off it
+// once read, and opens a sheet.
+let unlocked = null;
+window.otfNativeOpen = (what, q) => { fetch('/open', {method: 'POST', body: JSON.stringify({what, q})}); location.hash = 'pay?' + q; };
+function button(label, act) {
+  const b = document.createElement('button');
+  b.textContent = label; b.style.fontSize = '24px';
+  b.onclick = () => { b.remove(); act(); };
+  document.body.prepend(b);
+}
+function readPay() {
+  if (!unlocked || !location.hash.startsWith('#pay?')) return;
+  const q = location.hash.slice(5);
+  history.replaceState({}, '', location.pathname + location.search);
+  fetch('/taken', {method: 'POST', body: JSON.stringify({q})});
+  document.documentElement.classList.add('has-overlay');
+  button('Close form', () => { document.documentElement.classList.remove('has-overlay'); });
+}
+addEventListener('hashchange', readPay);
+addEventListener('DOMContentLoaded', async () => {
+  unlocked = !(await (await fetch('/_remote')).json()).locked;
+  if (!unlocked) button('Unlock', () => { unlocked = true; readPay(); });
+  readPay();
+});
 window.otfNativeScheduled = r => fetch('/scheduled', {method: 'POST', body: JSON.stringify(r)});
 // Sends what the site sends, and only to an app that says it can schedule.
 function remind(ids) {
@@ -65,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/_log":
             self.reply(200, json.dumps(LOG).encode())
         elif self.path == "/_remote":
-            self.reply(200, json.dumps({"timer": MODE.get("timer")}).encode())
+            self.reply(200, json.dumps({"timer": MODE.get("timer"), "locked": MODE.get("locked")}).encode())
         elif self.path.split("?")[0] == "/":
             self.reply(200, PAGE, "text/html")
         else:

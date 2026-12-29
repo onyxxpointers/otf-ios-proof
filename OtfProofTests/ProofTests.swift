@@ -244,32 +244,57 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.webViews.buttons["Share a file"].isHittable, "the page did not come back")
     }
 
-    private func opened() -> [[String: Any]] {
-        requests("/open").compactMap { $0["body"] as? [String: Any] }
+    private func queries(_ path: String) -> [String] {
+        requests(path).compactMap { ($0["body"] as? [String: Any])?["q"] as? String }
     }
 
-    func test9ACardPaymentReachesThePageOnce() throws {
+    func test9ACardPaymentSurvivesUntilThePageTakesIt() throws {
         continueAfterFailure = false
-        _ = http("/_mode", ["cmd": 200])
-        // A cold start with the link: the page is not there yet when the app receives it.
-        let query = "amount=12%2C50%20z%C5%82&shop=%22A%3C%2Fscript%3E%0Ab&t=2026-12-25T18%3A05%3A00"
-        let first = app(["OTF_SKIP_HEALTH": "1"])
-        first.open(try XCTUnwrap(URL(string: "otfproof://pay?" + query)))
-        XCTAssertTrue(poll(60) { !opened().isEmpty }, "the page never got the payment")
-        XCUIDevice.shared.press(.home)
-        first.activate()
-        Thread.sleep(forTimeInterval: 5)
-        XCTAssertEqual(opened().count, 1, "handed over more than once: \(opened())")
-        XCTAssertEqual(opened().first?["what"] as? String, "pay")
-        XCTAssertEqual(opened().first?["q"] as? String, query)
+        let one = "amount=12%2C50%20z%C5%82&shop=%22A%3C%2Fscript%3E%0Ab&t=2026-12-25T18%3A05%3A00"
+        let two = "amount=3&shop=Second&t=2026-12-25T19%3A00%3A00"
+        func link(_ q: String) throws -> URL { try XCTUnwrap(URL(string: "otfproof://pay?" + q)) }
+
+        // A cold start with the link while the page is locked, and the app is closed again.
+        _ = http("/_mode", ["cmd": 200, "locked": true])
+        let first = app(["OTF_SKIP_HEALTH": "1", "OTF_TEST_CLEAR_PAY": "1"])
+        first.open(try link(one))
+        XCTAssertTrue(poll(60) { !queries("/open").isEmpty }, "the page never got the payment")
         first.terminate()
+
+        // A second payment arrives. The first is still there and goes first, by itself.
+        _ = http("/_mode", ["cmd": 200, "locked": true])
+        let second = app(["OTF_SKIP_HEALTH": "1"])
+        second.open(try link(two))
+        XCTAssertTrue(second.webViews.buttons["Unlock"].waitForExistence(timeout: 60))
+        XCTAssertTrue(poll(30) { !queries("/open").isEmpty }, "lost when the app was closed")
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertEqual(queries("/open"), [one])
+        XCTAssertEqual(queries("/taken"), [], "taken while locked")
+        second.webViews.buttons["Unlock"].tap()
+        XCTAssertTrue(poll(20) { queries("/taken").count == 1 })
+        Thread.sleep(forTimeInterval: 5)
+        XCTAssertEqual(queries("/open"), [one], "the second must wait for the open form")
+        second.webViews.buttons["Close form"].tap()
+        XCTAssertTrue(poll(20) { queries("/taken").count == 2 }, "the second never opened: \(queries("/open"))")
+        XCTAssertEqual(queries("/open"), [one, two])
+        second.webViews.buttons["Close form"].tap()
+        second.terminate()
+
+        // Taken ones are gone.
+        _ = http("/_mode", ["cmd": 200])
+        let third = app(["OTF_SKIP_HEALTH": "1"])
+        third.launch()
+        XCTAssertTrue(third.webViews.buttons["Open renewal"].waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 6)
+        XCTAssertEqual(queries("/open"), [], "handed over again")
+        third.terminate()
 
         // The Shortcuts action, with the fields as the phone would give them.
         _ = http("/_mode", ["cmd": 200])
-        let second = app(["OTF_SKIP_HEALTH": "1", "OTF_RUN_PAY_INTENT": "1"])
-        second.launch()
-        XCTAssertTrue(poll(60) { !opened().isEmpty }, "nothing from the action")
-        let sent = opened().first?["q"] as? String ?? ""
+        let fourth = app(["OTF_SKIP_HEALTH": "1", "OTF_RUN_PAY_INTENT": "1", "OTF_TEST_CLEAR_PAY": "1"])
+        fourth.launch()
+        XCTAssertTrue(poll(60) { !queries("/taken").isEmpty }, "nothing from the action")
+        let sent = queries("/open").first ?? ""
         XCTAssertTrue(sent.hasPrefix("amount=12%2C50%20z%C5%82&shop=Stub%20shop%20%26%20co&card=Stub%20card&t="), sent)
     }
 

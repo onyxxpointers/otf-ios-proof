@@ -56,24 +56,76 @@ enum PayLink {
     static func script(_ query: String) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: query, options: [.fragmentsAllowed])) ?? Data("\"\"".utf8)
         let s = String(decoding: data, as: UTF8.self)
-        return "window.otfNativeOpen ? window.otfNativeOpen('pay', \(s)) : (window.location.href = './#pay?' + \(s)); true"
+        // Not over an open sheet: the next payment waits here, on disk, until the form is done.
+        return "document.documentElement.classList.contains('has-overlay') ? false : "
+            + "(window.otfNativeOpen ? window.otfNativeOpen('pay', \(s)) : (window.location.href = './#pay?' + \(s)), true)"
     }
 }
 
-/// Holds a payment until the page has loaded. The newest one wins and each is handed over once.
-struct PayInbox {
-    private var waiting: String?
-
-    mutating func put(_ query: String) { waiting = query }
-
-    mutating func take() -> String? {
-        defer { waiting = nil }
-        return waiting
+/// Payments waiting for the page, kept on disk so that closing the app loses none. One at a
+/// time is handed over, oldest first, and it is removed only when the page has taken it.
+struct WaitingPayments {
+    struct Item: Codable, Equatable {
+        let query: String
+        let at: Date
     }
 
-    /// The page could not run it (its process had been ended): kept for the reload, unless a
-    /// newer one has arrived.
-    mutating func giveBack(_ query: String) {
-        if waiting == nil { waiting = query }
+    static let most = 20
+    static let life: TimeInterval = 14 * 86400
+
+    private let file: URL
+    /// Handed to the page that is loaded now, and not yet taken by it.
+    private var sent: String?
+
+    init(file: URL) { self.file = file }
+
+    /// nil when the file is there but cannot be read, so that it is not written over.
+    private func load(_ now: Date) -> [Item]? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [] }
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        // A damaged file holds nothing that could be opened.
+        let items = (try? JSONDecoder().decode([Item].self, from: data)) ?? []
+        return items.filter { now.timeIntervalSince($0.at) < Self.life }
+    }
+
+    private func save(_ items: [Item]) {
+        guard !items.isEmpty else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(items).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func all(now: Date = Date()) -> [Item] { load(now) ?? [] }
+
+    mutating func add(_ query: String, now: Date = Date()) {
+        guard var items = load(now), !items.contains(where: { $0.query == query }) else { return }
+        items.append(Item(query: query, at: now))
+        save(Array(items.suffix(Self.most)))
+    }
+
+    /// What to hand over now; nothing while the page still has one to take.
+    mutating func handOver(now: Date = Date()) -> String? {
+        guard let items = load(now) else { return nil }
+        if let sent, items.contains(where: { $0.query == sent }) { return nil }
+        sent = items.first?.query
+        return sent
+    }
+
+    /// The page did not get it after all.
+    mutating func notDelivered(_ query: String) {
+        if sent == query { sent = nil }
+    }
+
+    /// A newly loaded page has not been given anything.
+    mutating func pageReloaded() { sent = nil }
+
+    /// The page has taken it over. The address it comes back from may encode more characters.
+    mutating func taken(_ query: String, now: Date = Date()) {
+        func plain(_ s: String) -> String { s.removingPercentEncoding ?? s }
+        guard let items = load(now) else { return }
+        save(items.filter { plain($0.query) != plain(query) })
+        if let sent, plain(sent) == plain(query) { self.sent = nil }
     }
 }
