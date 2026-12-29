@@ -59,6 +59,7 @@ jobs:
             OtfSpike
             OtfSpikeWidget
             OtfSpikeTests
+            OtfShots
             Shared
             phone
       - run: |
