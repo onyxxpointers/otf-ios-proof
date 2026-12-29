@@ -25,15 +25,15 @@ struct TimerButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             if state.restEndsAt != nil {
-                Button(intent: RestMinus15()) { Image(systemName: "minus.circle.fill") }
-                Button(intent: RestPlus15()) { Image(systemName: "plus.circle.fill") }
+                Button(intent: RestMinus15()) { Image(systemName: "minus.circle.fill") }.accessibilityLabel("Take 15 seconds off")
+                Button(intent: RestPlus15()) { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add 15 seconds")
             }
             if state.paused {
-                Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill") }
+                Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill") }.accessibilityLabel("Resume")
             } else {
-                Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill") }
+                Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill") }.accessibilityLabel("Pause")
             }
-            Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill") }
+            Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill") }.accessibilityLabel("Stop")
         }
         .font(.title2)
     }

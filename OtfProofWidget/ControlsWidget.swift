@@ -36,11 +36,11 @@ struct ControlsWidgetView: View {
                     Text(SharedStore.taskName()).font(.caption2).lineLimit(1)
                     Spacer()
                     if timer.paused {
-                        Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill").font(.title3) }
+                        Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill").font(.title3) }.accessibilityLabel("Resume")
                     } else {
-                        Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill").font(.title3) }
+                        Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill").font(.title3) }.accessibilityLabel("Pause")
                     }
-                    Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill").font(.title3) }
+                    Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill").font(.title3) }.accessibilityLabel("Stop")
                 }
             }
             if let rest = SharedStore.restEndsAt(), rest > Date() {
@@ -48,27 +48,27 @@ struct ControlsWidgetView: View {
                     Text("Rest").font(.caption2)
                     Text(timerInterval: Date()...rest, countsDown: true).font(.caption).monospacedDigit().bold()
                     Spacer()
-                    Button(intent: RestMinus15()) { Image(systemName: "minus.15.circle.fill").font(.title3) }
-                    Button(intent: RestPlus15()) { Image(systemName: "plus.15.circle.fill").font(.title3) }
+                    Button(intent: RestMinus15()) { Image(systemName: "minus.15.circle.fill").font(.title3) }.accessibilityLabel("Take 15 seconds off")
+                    Button(intent: RestPlus15()) { Image(systemName: "plus.15.circle.fill").font(.title3) }.accessibilityLabel("Add 15 seconds")
                 }
             }
             HStack(spacing: 8) {
                 Text("Water \(Int(WidgetState.num("waterMl"))) ml").font(.caption2)
                 Spacer()
-                Button(intent: LogGlass()) { Image(systemName: "drop.circle.fill").font(.title3) }
+                Button(intent: LogGlass()) { Image(systemName: "drop.circle.fill").font(.title3) }.accessibilityLabel("Log a glass")
             }
             if !WidgetState.str("topMit").isEmpty {
                 HStack(spacing: 8) {
                     Text(WidgetState.str("topMit")).font(.caption2).lineLimit(1)
                     Spacer()
-                    Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.title3) }
+                    Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.title3) }.accessibilityLabel("Mark done")
                 }
             }
             if !WidgetState.str("lastMoney").isEmpty {
                 HStack(spacing: 8) {
                     Text(WidgetState.str("lastMoney")).font(.caption2).lineLimit(1)
                     Spacer()
-                    Button(intent: FileMoney()) { Image(systemName: "tray.and.arrow.down.fill").font(.caption) }
+                    Button(intent: FileMoney()) { Image(systemName: "tray.and.arrow.down.fill").font(.caption) }.accessibilityLabel("Say why")
                 }
             }
         }

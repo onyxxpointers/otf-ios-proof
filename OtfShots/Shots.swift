@@ -306,14 +306,14 @@ final class Shots: XCTestCase {
         _ = tapIfThere(springboard, "Allow")
         pause(1)
         shot("47-lock-screen-rest")
-        let plus = springboard.buttons.matching(NSPredicate(format: "label CONTAINS '+15'")).firstMatch
+        let plus = springboard.buttons["Add 15 seconds"].firstMatch
         if plus.waitForExistence(timeout: 8) {
             plus.tap()
             pause(2)
             shot("48-lock-screen-rest-plus-15")
         } else {
             dump("lock-rest", springboard)
-            XCTFail("no +15 button on the Lock Screen")
+            XCTFail("no Add 15 seconds button on the Lock Screen")
         }
         unlockDevice()
     }
