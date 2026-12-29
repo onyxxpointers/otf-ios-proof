@@ -1,0 +1,406 @@
+import XCTest
+
+/// Screenshots of the real page build inside the app, with invented data from
+/// ci/proof/server.py. Each test stands alone, so one that cannot do its part does not take
+/// the others with it.
+final class Shots: XCTestCase {
+    private let server = "http://127.0.0.1:8787"
+    private let passcode = "Proof-pass-2027!"
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var app: XCUIApplication!
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    // MARK: helpers
+
+    @discardableResult
+    private func post(_ path: String, _ body: [String: Any]) -> [String: Any] {
+        var request = URLRequest(url: URL(string: server + path)!)
+        request.httpMethod = "POST"
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        var out: [String: Any] = [:]
+        let done = expectation(description: path)
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            out = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 60)
+        return out
+    }
+
+    private func pause(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    private func shot(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        post("/_shot", ["name": name, "png": screenshot.pngRepresentation.base64EncodedString()])
+        print("SHOT-TAKEN \(name)")
+    }
+
+    /// What is on screen, for working out why something was not found.
+    private func dump(_ what: String, _ host: XCUIApplication) {
+        let lines = host.debugDescription.split(separator: "\n").filter {
+            $0.contains("Button") || $0.contains("Icon") || $0.contains("Field") || $0.contains("label:")
+        }
+        print("DUMP \(what)\n" + lines.prefix(120).map { String($0.prefix(220)) }.joined(separator: "\n"))
+    }
+
+    private func find(_ element: XCUIElement, _ what: String, _ seconds: Double = 30, in host: XCUIApplication? = nil) -> XCUIElement {
+        if !element.waitForExistence(timeout: seconds) {
+            shot("failed-" + what)
+            dump(what, host ?? app)
+            XCTFail("not found: \(what)")
+        }
+        return element
+    }
+
+    private func web(_ label: String) -> XCUIElement { app.webViews.buttons[label].firstMatch }
+
+    private func tapWeb(_ label: String) { find(web(label), label.replacingOccurrences(of: " ", with: "-")).tap() }
+
+    private func launch(_ extra: [String: String] = [:]) {
+        app = XCUIApplication()
+        app.launchEnvironment = ["OTF_WEB_URL": server + "/", "OTF_SYNC_URL": server, "OTF_SKIP_HEALTH": "1",
+                                 "OTF_TEST_FULL_NOTIFICATIONS": "1"].merging(extra) { _, new in new }
+        app.launch()
+        allow()
+    }
+
+    /// The system's own questions: notifications, Face ID.
+    private func allow() {
+        for _ in 0..<3 {
+            let button = springboard.alerts.buttons.matching(NSPredicate(format: "label IN {'Allow', 'OK'}")).firstMatch
+            guard button.waitForExistence(timeout: 3) else { return }
+            button.tap()
+        }
+    }
+
+    private var signedIn: XCUIElement { web("Settings") }
+
+    /// Signs in with the passcode the first time, and with Face ID after that.
+    private func unlock() {
+        let locked = app.webViews.buttons["Unlock with Face ID"]
+        let field = app.webViews.secureTextFields.firstMatch
+        for _ in 0..<60 where !signedIn.exists && !field.exists && !locked.exists { pause(1) }
+        if signedIn.exists { return }
+        if locked.exists {
+            pause(2)
+            allow()
+            post("/_face", [:])
+            if signedIn.waitForExistence(timeout: 15) { return }
+            locked.tap()
+            pause(2)
+            allow()
+            post("/_face", [:])
+        } else {
+            find(field, "passcode-field").tap()
+            field.typeText(passcode)
+            tapWeb("Open OTF")
+            let later = springboard.buttons["Not Now"]
+            if later.waitForExistence(timeout: 4) { later.tap() }
+            if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
+        }
+        _ = find(signedIn, "signed-in", 40)
+    }
+
+    private func home() {
+        XCUIDevice.shared.press(.home)
+        pause(1.5)
+    }
+
+    /// The app's icon, on whichever Home Screen page it is.
+    private func homeIcon() -> XCUIElement {
+        home()
+        home()
+        let icon = springboard.icons["OTF"].firstMatch
+        for _ in 0..<4 {
+            if icon.exists && icon.isHittable { return icon }
+            springboard.swipeLeft()
+            pause(1)
+        }
+        return find(icon, "home-icon", 5, in: springboard)
+    }
+
+    private func lock() {
+        XCUIDevice.shared.perform(NSSelectorFromString("pressLockButton"))
+        pause(2)
+        XCUIDevice.shared.press(.home)
+        pause(2)
+    }
+
+    private func unlockDevice() {
+        XCUIDevice.shared.press(.home)
+        pause(1)
+        XCUIDevice.shared.press(.home)
+        pause(1)
+    }
+
+    private func tapIfThere(_ host: XCUIApplication, _ label: String, _ seconds: Double = 3) -> Bool {
+        let button = host.buttons[label].firstMatch
+        guard button.waitForExistence(timeout: seconds) else { return false }
+        button.tap()
+        return true
+    }
+
+    // MARK: tests
+
+    func test01SignInAndFaceID() {
+        post("/_face", ["enrol": true])
+        launch()
+        _ = find(app.webViews.secureTextFields.firstMatch, "passcode-screen", 90)
+        shot("01-first-open-passcode")
+        unlock()
+        pause(4)
+        shot("02-dashboard")
+        app.terminate()
+        launch()
+        _ = find(app.webViews.buttons["Unlock with Face ID"], "locked-screen", 60)
+        shot("03-locked-face-id")
+        unlock()
+        pause(2)
+        shot("04-unlocked-by-face-id")
+    }
+
+    func test02HomeScreenAndIcons() {
+        launch()
+        _ = homeIcon()
+        shot("05-home-default-icon")
+        var number = 6
+        for design in ["Blue", "Goal", "Floodlights"] {
+            homeIcon().press(forDuration: 1.3)
+            let entry = springboard.buttons["Change app icon"].firstMatch
+            _ = find(entry, "quick-action", 10, in: springboard)
+            if design == "Blue" { shot("06-long-press-menu") }
+            entry.tap()
+            let choice = find(app.buttons[design].firstMatch, "icon-grid")
+            if design == "Blue" { shot("07-icon-picker") }
+            choice.tap()
+            let ok = springboard.buttons["OK"].firstMatch
+            if ok.waitForExistence(timeout: 15) { ok.tap() } else { _ = tapIfThere(app, "OK") }
+            _ = find(app.staticTexts["Current: \(design)"], "icon-current")
+            app.buttons["Done"].tap()
+            _ = homeIcon()
+            number += 2
+            shot(String(format: "%02d-home-icon-%@", number, design))
+        }
+        homeIcon().press(forDuration: 1.3)
+        springboard.buttons["Change app icon"].firstMatch.tap()
+        find(app.buttons["Centre circle"].firstMatch, "icon-grid").tap()
+        _ = tapIfThere(springboard, "OK", 15)
+    }
+
+    func test03HealthStepsReachThePage() {
+        app = XCUIApplication()
+        app.launchEnvironment = ["OTF_WEB_URL": server + "/", "OTF_SYNC_URL": server, "OTF_RING_TEST": "1",
+                                 "OTF_SEED_STEPS": "8746"]
+        app.launch()
+        let all = app.descendants(matching: .any)["UIA.Health.AuthSheet.AllCategoryButton"].firstMatch
+        let turnOn = app.staticTexts["Turn On All"].firstMatch
+        for _ in 0..<60 where !all.exists && !turnOn.exists { pause(1) }
+        shot("20-health-permission")
+        if all.exists { all.tap() } else { find(turnOn, "health-sheet").tap() }
+        pause(1)
+        shot("21-health-permission-all-on")
+        let allowButton = app.descendants(matching: .any)["UIA.Health.Allow.Button"].firstMatch
+        if allowButton.waitForExistence(timeout: 20) { allowButton.tap() } else { _ = tapIfThere(app, "Allow") }
+        pause(8)
+        unlock()
+        let steps = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS '8,746' OR label CONTAINS '8746'")).firstMatch
+        for _ in 0..<4 where !steps.waitForExistence(timeout: 10) {
+            home()
+            app.activate()
+            unlock()
+        }
+        shot("22-steps-in-the-page")
+        XCTAssertTrue(steps.exists, "the steps did not show")
+    }
+
+    func test04CardPaymentFromTheAction() {
+        launch(["OTF_RUN_PAY_INTENT": "1", "OTF_TEST_CLEAR_PAY": "1", "OTF_PAY_AMOUNT": "23,90",
+                "OTF_PAY_SHOP": "Corner Market", "OTF_PAY_CARD": "Bank card"])
+        unlock()
+        _ = find(web("Save expense"), "payment-form", 40)
+        pause(2)
+        shot("30-payment-from-action")
+        tapWeb("Save expense")
+        pause(3)
+        shot("31-payment-saved")
+    }
+
+    func test05Export() {
+        launch()
+        unlock()
+        tapWeb("Settings")
+        pause(1)
+        let row = app.webViews.staticTexts["Backup and sync"].firstMatch
+        if row.exists { row.tap() } else { app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Backup and sync'")).firstMatch.tap() }
+        _ = find(web("Export data"), "export-button")
+        shot("32-backup-screen")
+        tapWeb("Export data")
+        _ = find(app.otherElements["ActivityListView"], "share-sheet")
+        pause(3)
+        shot("33-export-share-sheet")
+    }
+
+    func test06SettingsIPhoneScreen() {
+        launch(["OTF_TEST_EXPIRY_HOURS": "140"])
+        unlock()
+        tapWeb("Settings")
+        pause(1)
+        let row = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPhone app'")).firstMatch
+        find(row, "iphone-row").tap()
+        pause(2)
+        shot("34-settings-renewal-fine")
+    }
+
+    func test07TimerLiveActivity() {
+        launch()
+        unlock()
+        tapWeb("Log something")
+        tapWeb("Start timer on Deep work")
+        pause(4)
+        home()
+        pause(2)
+        shot("40-island-timer")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        pause(2)
+        shot("41-island-timer-open")
+        home()
+        lock()
+        _ = tapIfThere(springboard, "Allow")
+        pause(2)
+        shot("42-lock-screen-timer")
+        if !tapIfThere(springboard, "Pause", 8) {
+            dump("lock-timer", springboard)
+            XCTFail("no Pause button on the Lock Screen")
+        }
+        pause(3)
+        shot("43-lock-screen-timer-paused")
+        if !tapIfThere(springboard, "Stop", 5) { _ = tapIfThere(springboard, "Stop and log", 3) }
+        pause(3)
+        shot("44-lock-screen-timer-stopped")
+        unlockDevice()
+    }
+
+    func test08RestLiveActivity() {
+        launch()
+        unlock()
+        tapWeb("Log something")
+        tapWeb("Workout")
+        tapWeb("Start Full body A")
+        tapWeb("Tick set 1 of Squat (Barbell)")
+        pause(3)
+        home()
+        pause(1)
+        shot("45-island-rest")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        pause(2)
+        shot("46-island-rest-open")
+        home()
+        lock()
+        _ = tapIfThere(springboard, "Allow")
+        pause(1)
+        shot("47-lock-screen-rest")
+        let plus = springboard.buttons.matching(NSPredicate(format: "label CONTAINS '+15'")).firstMatch
+        if plus.waitForExistence(timeout: 8) {
+            plus.tap()
+            pause(2)
+            shot("48-lock-screen-rest-plus-15")
+        } else {
+            dump("lock-rest", springboard)
+            XCTFail("no +15 button on the Lock Screen")
+        }
+        unlockDevice()
+    }
+
+    func test09SilentReminder() {
+        launch()
+        unlock()
+        let at = post("/_event", ["minutes": 2, "title": "Football training"])["time"] as? String ?? ""
+        print("REMINDER at \(at)")
+        home()
+        app.activate()
+        unlock()
+        pause(20)
+        lock()
+        let note = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Starts at'")).firstMatch
+        let arrived = note.waitForExistence(timeout: 180)
+        pause(1)
+        shot("50-silent-reminder")
+        unlockDevice()
+        XCTAssertTrue(arrived, "no reminder arrived")
+    }
+
+    func test10HomeScreenWidgets() {
+        launch()
+        home()
+        home()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
+        pause(1)
+        find(springboard.buttons["Edit"].firstMatch, "edit-home", 10, in: springboard).tap()
+        find(springboard.buttons["Add Widget"].firstMatch, "add-widget", 10, in: springboard).tap()
+        let search = find(springboard.searchFields.firstMatch, "widget-search", 20, in: springboard)
+        search.tap()
+        search.typeText("OTF")
+        pause(2)
+        shot("60-widget-search")
+        let result = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'OTF'")).firstMatch
+        if result.waitForExistence(timeout: 10) {
+            result.tap()
+        } else {
+            find(springboard.staticTexts["OTF"].firstMatch, "widget-result", 5, in: springboard).tap()
+        }
+        pause(2)
+        shot("61-widget-gallery")
+        for index in 1...3 {
+            let add = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
+            if add.waitForExistence(timeout: 10) { add.tap() }
+            pause(2)
+            if index == 1 { break }
+        }
+        _ = tapIfThere(springboard, "Done", 8)
+        pause(5)
+        shot("62-home-widgets")
+    }
+
+    func test11LockScreenWidget() {
+        launch()
+        home()
+        lock()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2.5)
+        pause(3)
+        shot("63-lock-customise")
+        find(springboard.buttons["Customize"].firstMatch, "customise", 10, in: springboard).tap()
+        pause(3)
+        if springboard.buttons["Lock Screen"].exists { springboard.buttons["Lock Screen"].tap() }
+        pause(2)
+        dump("lock-editor", springboard)
+        shot("64-lock-editor")
+        let slot = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'add widgets'")).firstMatch
+        find(slot, "widget-slot", 10, in: springboard).tap()
+        pause(3)
+        shot("65-lock-widget-list")
+        let entry = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'OTF'")).firstMatch
+        for _ in 0..<6 where !(entry.exists && entry.isHittable) {
+            springboard.swipeUp()
+            pause(1)
+        }
+        find(entry, "lock-widget-otf", 5, in: springboard).tap()
+        pause(3)
+        dump("lock-widget-choices", springboard)
+        shot("66-lock-widget-choices")
+        let choice = springboard.cells.firstMatch
+        if choice.exists { choice.tap() }
+        pause(2)
+        _ = tapIfThere(springboard, "close", 3)
+        _ = tapIfThere(springboard, "Close", 3)
+        _ = tapIfThere(springboard, "Done", 5)
+        pause(4)
+        shot("67-lock-screen-widget")
+    }
+}

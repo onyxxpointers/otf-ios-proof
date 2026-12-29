@@ -212,8 +212,7 @@ final class RenewalScheduleTests: XCTestCase {
         XCTAssertFalse(RenewalSchedule.cardDue(expiry: expiry, now: at(8, 12), snoozedUntil: at(8, 14), calendar: cal))
     }
 
-    func testShortcutIsNamed() {
-        XCTAssertEqual(Renewal.shortcutURL.absoluteString, "shortcuts://run-shortcut?name=Renew%20OTF")
+    func testTheReminderNamesTheVPN() {
         XCTAssertTrue(SigningNotifications.content(expiry: nil).body.contains("WireGuard"))
     }
 
@@ -277,10 +276,27 @@ final class SigningStateTests: XCTestCase {
         XCTAssertNil(state.reminderDeadline)
     }
 
+    func testSettingsStaysQuietUntilTheLastDay() {
+        let early = SigningState.exact(until: later(3), renewedAt: nil).settings(now: now)
+        XCTAssertNil(early.expires)
+        XCTAssertEqual(early.sentence, "No renewal problem seen.")
+        XCTAssertNil(SigningState.renewedSince(later(-1)).settings(now: now).expires, "running past the date: renewing works")
+        XCTAssertEqual(SigningState.unsigned.settings(now: now).sentence, "No renewal problem seen.")
+    }
+
+    func testSettingsSaysSoOnTheLastDay() {
+        let last = SigningState.exact(until: later(1), renewedAt: nil).settings(now: now)
+        XCTAssertEqual(last.expires, later(1))
+        XCTAssertTrue(last.sentence.hasPrefix("It stops opening"), last.sentence)
+        let estimate = SigningState.about(until: later(0.5), renewedAt: later(-6.5), by: .person).settings(now: now)
+        XCTAssertNil(estimate.expires, "an estimate is never shown as a date")
+        XCTAssertTrue(estimate.sentence.contains("about"), estimate.sentence)
+    }
+
     func testAShortcutReportIsSaidToBeOne() {
         let state = SigningState.resolve(bundled: later(1), record: SigningRecord(shortcutAt: now), now: now)
         XCTAssertEqual(state, .about(until: later(7), renewedAt: now, by: .shortcut))
-        XCTAssertEqual(say(state), "Your shortcut reported a renewal on 23 Dec, so good until about 30 Dec.")
+        XCTAssertEqual(say(state), "A renewal was reported on 23 Dec, so good until about 30 Dec.")
         XCTAssertNil(state.knownExpiry)
     }
 
@@ -351,12 +367,6 @@ final class SigningStateTests: XCTestCase {
         XCTAssertNil(RenewalReport.apply(URL(string: "otfrenew://renewed")!, to: SigningRecord(), now: now))
     }
 
-    func testRenewNowPicksTheRouteThatExists() {
-        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: true, sideStoreInstalled: true), .shortcut)
-        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: true, sideStoreInstalled: false), .shortcut)
-        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: false, sideStoreInstalled: true), .sideStore)
-        XCTAssertEqual(RenewRoute.choose(shortcutSetUp: false, sideStoreInstalled: false), .unavailable)
-    }
 }
 
 final class SignedForTests: XCTestCase {
@@ -759,13 +769,6 @@ final class UnknownEndTests: XCTestCase {
         XCTAssertEqual(RenewalSchedule.weekly(since: since, now: at(1, 10), calendar: cal), [at(2, 11), at(9, 11), at(16, 11), at(23, 11)])
         XCTAssertEqual(RenewalSchedule.weekly(since: since, now: at(10, 12), calendar: cal).first, at(16, 11))
         XCTAssertEqual(RenewalSchedule.weekly(since: nil, now: at(1, 10), calendar: cal), [])
-    }
-
-    func testAskedOncePerUnknownPeriod() {
-        XCTAssertTrue(UnknownEnd.shouldAsk(.renewedSince(at(1, 9)), askedFor: nil))
-        XCTAssertFalse(UnknownEnd.shouldAsk(.renewedSince(at(1, 9)), askedFor: at(1, 9)))
-        XCTAssertTrue(UnknownEnd.shouldAsk(.renewedSince(at(20, 9)), askedFor: at(1, 9)))
-        XCTAssertFalse(UnknownEnd.shouldAsk(.exact(until: at(9, 9), renewedAt: nil), askedFor: nil))
     }
 
     func testWeeklyRemindersStayPutAndGoWhenADateArrives() async {

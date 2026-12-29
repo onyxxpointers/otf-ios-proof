@@ -9,7 +9,7 @@ MODE = {"cmd": 404}
 
 PAGE = b"""<!doctype html><meta name=viewport content="width=device-width">
 <body style="font:20px sans-serif;padding-top:80px">
-<h1>stub dashboard</h1><button style="font-size:24px" onclick="remind(['a', 'b'])">Two reminders</button><button style="font-size:24px" onclick="remind(['b'])">One reminder</button><button style="font-size:24px" onclick="startTimer()">Start timer</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><br><button style="font-size:24px" onclick="shareFile()">Share a file</button><button style="font-size:24px" onclick="copyText()">Copy text</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
+<h1>stub dashboard</h1><button style="font-size:24px" onclick="remind(['a', 'b'])">Two reminders</button><button style="font-size:24px" onclick="remind(['b'])">One reminder</button><button style="font-size:24px" onclick="startTimer()">Start timer</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'renew'})">Open renewal</button><button style="font-size:24px" onclick="window.webkit.messageHandlers.otfNative.postMessage({cmd:'icons'})">App icon</button><br><button style="font-size:24px" onclick="shareFile()">Share a file</button><button style="font-size:24px" onclick="copyText()">Copy text</button><p id=info>info: waiting</p><p id=cmds>pulls: 0</p>
 <script>
 const send = m => window.webkit.messageHandlers.otfNative.postMessage(m);
 // Takes a payment the way the site does: it waits in the address while locked, is taken off it

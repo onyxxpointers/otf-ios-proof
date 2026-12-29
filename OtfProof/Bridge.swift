@@ -65,10 +65,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     private var nativeInfo: [String: Any] {
-        let state = RenewalCenter.state
-        // Only a known date: an estimate must not be shown as one.
-        let expiry: Any = state.knownExpiry.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
-        return ["profileExpiresAt": expiry, "signing": state.sentence(), "canRenew": true,
+        let line = RenewalCenter.state.settings(now: Date())
+        let expiry: Any = line.expires.map { Int($0.timeIntervalSince1970 * 1000) as Any } ?? NSNull()
+        return ["profileExpiresAt": expiry, "signing": line.sentence, "canRenew": true,
                 "health": HealthAccess.isSigned(Bridge.entitlements),
                 "appGroup": OtfGroup.id, "appGroupAvailable": OtfGroup.container != nil]
     }
@@ -162,9 +161,8 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         grabCode()
         openPending()
         Task {
-            await RenewalPromptModel.shared.update()
-            await RenewalCenter.askAboutStartedRenewal()
-            if !RenewalPromptModel.shared.shown { RenewalCenter.askIfEndUnknown() }
+            await RenewalCenter.refresh()
+            sendProfile()
             tellAboutHealth()
         }
         unlockIfLocked()
@@ -180,7 +178,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     private func tellAboutHealth() {
         let key = "healthNoticeShown"
         guard !HealthAccess.isSigned(Bridge.entitlements), !UserDefaults.standard.bool(forKey: key),
-              !RenewalPromptModel.shared.shown else { return }
+              !IconSheet.shared.shown else { return }
         UserDefaults.standard.set(true, forKey: key)
         RenewalCenter.tell(HealthAccess.title, HealthAccess.advice)
     }
@@ -334,9 +332,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case .profileInfo:
             sendProfile()
         case .renew:
-            RenewalPromptModel.shared.open()
+            RenewalCenter.requestRenew()
         case .icons:
-            RenewalPromptModel.shared.open(icons: true)
+            IconSheet.shared.open()
         case .payTaken:
             guard let q = dict["q"] as? String else { return }
             payments.taken(q)
@@ -408,22 +406,14 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         if n.request.content.categoryIdentifier == ReminderPlan.category {
             return [.banner, .list]
         }
-        // While the app is open the sheet covers renewal; the reminder only goes to the list.
+        // A renewal reminder an earlier build left behind stays in the list.
         return [Renewal.category, Renewal.unknownCategory].contains(n.request.content.categoryIdentifier) ? [.list] : [.banner, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
         // The system keeps the app running until this returns, so the send happens here.
-        if r.notification.request.content.categoryIdentifier == Renewal.category {
-            switch r.actionIdentifier {
-            case Renewal.renewAction, UNNotificationDefaultActionIdentifier: await RenewalCenter.requestRenew()
-            // Swiping it away is not the end of the reminders either.
-            default: await RenewalCenter.snooze()
-            }
-            return
-        }
-        if r.notification.request.content.categoryIdentifier == Renewal.unknownCategory {
-            if r.actionIdentifier == UNNotificationDefaultActionIdentifier { await RenewalCenter.askFromReminder() }
+        if [Renewal.category, Renewal.unknownCategory].contains(r.notification.request.content.categoryIdentifier) {
+            if r.actionIdentifier == Renewal.renewAction { await RenewalCenter.requestRenew() }
             return
         }
         switch r.actionIdentifier {

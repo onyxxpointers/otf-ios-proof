@@ -35,7 +35,7 @@ jobs:
 
   # One Mac job: every extra one is another chance of GitHub finding no runner for it.
   mac:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name != 'claude/proof'
     # macos-15 runners were repeatedly never assigned (capacity); macos-26 ones are.
     runs-on: macos-26
     outputs:
@@ -148,11 +148,58 @@ jobs:
           path: ipa/
           if-no-files-found: warn
 
+  # Screenshots of the whole app with the published page and invented data. Only on the
+  # branch claude/proof. The pictures also go into the log, which can be read through the API.
+  proof:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'claude/proof'
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_"$XCODE"*.app | head -1)" && brew install xcodegen && xcodegen generate
+          plist=OtfProof/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSHealthUpdateUsageDescription string The simulator test writes sample health data so the sync can be checked." "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$plist"
+          udid=$(ci/pick_sim.sh)
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          mkdir -p results/shots site
+      - name: screenshots
+        run: |
+          PROOF_UDID="$UDID" PROOF_SHOTS="$PWD/results/shots" nohup python3 -I ci/proof/server.py "$PWD/site" > results/server.log 2>&1 &
+          curl -fsS --retry 90 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/state
+          xcodebuild test -project OtfProof.xcodeproj -scheme OtfShots -destination "id=$UDID" \
+            -derivedDataPath build -resultBundlePath shots.xcresult -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > results/xcodebuild.log 2>&1 || true
+          grep -E "Test Case .*(passed|failed)|error: |SHOT-TAKEN|REMINDER" results/xcodebuild.log | cut -c1-300
+          grep -A120 "^DUMP " results/xcodebuild.log | cut -c1-220 | head -700 || true
+      - name: pictures into the log
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p small
+          for f in results/shots/*.png; do
+            sips -Z 1300 -s format jpeg -s formatOptions 65 "$f" --out "small/$(basename "${f%.png}").jpg" >/dev/null
+          done
+          for f in small/*.jpg; do
+            base64 -i "$f" | fold -w 3000 | sed "s|^|PICTURE $(basename "$f") |"
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: proof-screenshots
+          path: results/
+
   # GitHub sometimes never assigns a Mac runner. Then wait and ask again, a limited number
   # of times. A new push cancels the wait.
   retry:
     needs: mac
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.mac.outputs.started != 'true' && fromJSON(inputs.attempt) < 8 }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_name != 'claude/proof' && needs.mac.outputs.started != 'true' && fromJSON(inputs.attempt) < 8 }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 40

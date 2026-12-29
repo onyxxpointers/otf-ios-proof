@@ -11,12 +11,12 @@ struct WebHold: UIViewRepresentable {
 struct OtfProofApp: App {
     @UIApplicationDelegateAdaptor(AppDel.self) var del
     @Environment(\.scenePhase) private var phase
-    @StateObject private var renewal = RenewalPromptModel.shared
+    @StateObject private var icons = IconSheet.shared
 
     var body: some Scene {
         WindowGroup {
             WebHold().ignoresSafeArea()
-                .fullScreenCover(isPresented: $renewal.shown) { RenewalPromptView(model: renewal) }
+                .sheet(isPresented: $icons.shown) { IconPicker(redraw: icons.redraw) }
                 .onOpenURL { url in
                     guard PayLink.matches(url) else { return RenewalCenter.handle(url) }
                     if let query = PayLink.query(from: url) { Bridge.shared.openPay(query) }
@@ -35,7 +35,28 @@ struct OtfProofApp: App {
     }
 }
 
+/// The "Change app icon" entry under a long press on the Home Screen icon.
+final class SceneDel: NSObject, UIWindowSceneDelegate {
+    private static let icons = "app.otf.proof.icons"
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        if options.shortcutItem?.type == Self.icons { IconSheet.shared.open() }
+    }
+
+    func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem) async -> Bool {
+        guard item.type == Self.icons else { return false }
+        IconSheet.shared.open()
+        return true
+    }
+}
+
 final class AppDel: NSObject, UIApplicationDelegate {
+    func application(_ a: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = SceneDel.self
+        return configuration
+    }
+
     func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let center = UNUserNotificationCenter.current()
         let plus = UNNotificationAction(identifier: "PLUS15", title: "+15 s", options: [])
@@ -49,21 +70,19 @@ final class AppDel: NSObject, UIApplicationDelegate {
         let later = UNNotificationAction(identifier: Renewal.snoozeAction, title: "Snooze 3 hours", options: [])
         center.setNotificationCategories([UNNotificationCategory(identifier: "REST", actions: [plus, minus], intentIdentifiers: []), UNNotificationCategory(identifier: "MONEY", actions: [file], intentIdentifiers: []), UNNotificationCategory(identifier: "TIMER", actions: [pause, stop], intentIdentifiers: []), UNNotificationCategory(identifier: "WATER", actions: [glass], intentIdentifiers: []), UNNotificationCategory(identifier: "TASK", actions: [done], intentIdentifiers: []), UNNotificationCategory(identifier: Renewal.category, actions: [renew, later], intentIdentifiers: [])])
         #if targetEnvironment(simulator)
-        center.requestAuthorization(options: [.provisional, .sound]) { _, _ in Task { @MainActor in Bridge.shared.updateReminderCapability() } }
+        // Quiet by default, so no test meets the system's question. The screenshot run asks properly.
+        let full = ProcessInfo.processInfo.environment["OTF_TEST_FULL_NOTIFICATIONS"] == "1"
+        center.requestAuthorization(options: full ? [.alert, .sound] : [.provisional, .sound]) { _, _ in Task { @MainActor in Bridge.shared.updateReminderCapability() } }
         #else
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in Task { @MainActor in Bridge.shared.updateReminderCapability() } }
         #endif
         center.delegate = Bridge.shared
         RingSync.register()
-        RenewalCenter.install()
+        // Renewing is SideStore's job: nothing here pops up, rings or puts a card up for it.
+        RenewalCenter.quiet = true
         // A workout or timer card always takes priority over the renewal card.
         RenewalCenter.isBusy = { SharedStore.timer().running }
-        RenewalCenter.renewed = {
-            Task {
-                await RenewalPromptModel.shared.update()
-                Bridge.shared.sendProfile()
-            }
-        }
+        RenewalCenter.renewed = { Bridge.shared.sendProfile() }
         #if targetEnvironment(simulator)
         SimulatorHooks.run()
         #endif

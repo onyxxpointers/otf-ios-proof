@@ -1,8 +1,7 @@
 import AppIntents
 
-/// Put after SideStore's "Refresh All Apps" in the nightly shortcut. A failed refresh stops
-/// the shortcut before this action, but the app cannot check that, so it is recorded as a
-/// report and never as a known date.
+/// For an automation that runs a renewal and then this. The app cannot check the renewal, so
+/// it is recorded as a report and never as a known date.
 struct RenewalDoneIntent: AppIntent {
     static var title: LocalizedStringResource = "Renewal done"
     static var description = IntentDescription("Tells OTF that the renewal before this action finished.")

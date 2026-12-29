@@ -53,14 +53,14 @@ final class SpikeCardTests: XCTestCase {
         attach("card-after-snooze")
     }
 
-    func test2RenewNowOpensTheAppWhichSaysNoRouteIsSetUp() {
+    func test2RenewNowOpensTheAppWhichSaysSideStoreIsMissing() {
         let app = showCardOnLockScreen()
         element("Renew now").tap()
         Thread.sleep(forTimeInterval: 3)
         // A simulator without a passcode still wants a swipe before it opens the app.
         if app.state != .runningForeground { XCUIDevice.shared.press(.home) }
         attach("after-renew-tap")
-        XCTAssertTrue(app.alerts["Renewing is not set up"].waitForExistence(timeout: 40), "Renew now did not reach the app")
-        attach("renewal-not-set-up")
+        XCTAssertTrue(app.alerts["SideStore is not on this phone"].waitForExistence(timeout: 40), "Renew now did not reach the app")
+        attach("sidestore-missing")
     }
 }

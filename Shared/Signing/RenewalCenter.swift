@@ -11,9 +11,10 @@ enum RenewalCenter {
     static var state: SigningState { SigningState.resolve(bundled: bundledExpiry(), record: .load(), now: Date()) }
     /// What reminders aim at; an estimate when the real date is not known.
     static func expiry() -> Date? { state.reminderDeadline }
-    /// Called after a renewal is reported or confirmed.
+    /// Called after a renewal is reported.
     static var renewed: () -> Void = {}
-    private static let pendingKey = "renewalStartedAt"
+    /// Set by the app: no card and no reminders. What is wrong is said in Settings only.
+    static var quiet = false
     /// Set by an app that has other Live Activities which must take priority.
     static var isBusy: () -> Bool = { false }
     static let snoozeKey = "renewalSnoozedUntil"
@@ -28,7 +29,8 @@ enum RenewalCenter {
     }
 
     static func refresh() async {
-        await scheduler.refresh(expiry: expiry(), unknownSince: state.unknownSince)
+        // Nil cancels whatever an earlier build had scheduled.
+        await scheduler.refresh(expiry: quiet ? nil : expiry(), unknownSince: quiet ? nil : state.unknownSince)
         await updateCard()
     }
 
@@ -48,7 +50,7 @@ enum RenewalCenter {
     private static func updateCard() async {
         let deadline = expiry()
         let now = Date()
-        guard RenewalSchedule.cardDue(expiry: deadline, now: now, snoozedUntil: snoozedUntil, calendar: .current), !isBusy() else {
+        guard !quiet, RenewalSchedule.cardDue(expiry: deadline, now: now, snoozedUntil: snoozedUntil, calendar: .current), !isBusy() else {
             return await endCard()
         }
         let windowEnd = Calendar.current.date(bySettingHour: RenewalSchedule.quietFrom, minute: 0, second: 0, of: now)
@@ -79,55 +81,25 @@ enum RenewalCenter {
         return state.sentence()
     }
 
-    private static let askedKey = "askedUnknownSince"
-
-    /// Once for each time the end date gets lost; `again` when the person taps the reminder.
-    static func askIfEndUnknown(again: Bool = false) {
-        let state = Self.state
-        let asked = again ? nil : UserDefaults.standard.object(forKey: askedKey) as? Date
-        guard UnknownEnd.shouldAsk(state, askedFor: asked), let top = topController(), !(top is UIAlertController),
-              let since = state.unknownSince else { return }
-        UserDefaults.standard.set(since, forKey: askedKey)
-        let alert = UIAlertController(title: "Did you renew OTF today?",
-                                      message: "OTF was renewed at some point but does not know when it stops opening.",
-                                      preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "No or not sure", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Yes, today", style: .default) { _ in confirm() })
-        top.present(alert, animated: true)
-    }
-
-    /// The reminder was tapped; on a cold launch there is no window yet.
-    static func askFromReminder() {
-        whenActive { askIfEndUnknown(again: true) }
-    }
-
-    private static func confirm() {
-        var record = SigningRecord.load()
-        record.confirmedAt = Date()
-        record.save()
-        UserDefaults.standard.removeObject(forKey: snoozeKey)
-        renewed()
-    }
-
     static func handle(_ url: URL) {
         if url.scheme == RenewalAttrs.renewLink.scheme, url.host == RenewalAttrs.renewLink.host { return requestRenew() }
         guard let record = RenewalReport.apply(url, to: .load(), now: Date()) else { return }
         record.save()
-        UserDefaults.standard.removeObject(forKey: pendingKey)
         UserDefaults.standard.removeObject(forKey: snoozeKey)
         whenActive {
             renewed()
-            Task { @MainActor in
-                // The reminder sheet closes first, or it takes the alert with it.
-                try? await Task.sleep(for: .seconds(1))
-                tell("OTF is renewed", state.sentence())
-            }
+            Task { await refresh() }
         }
     }
 
-    /// Opening another app only works while active, which may be a moment after the tap.
+    /// Only ever on a tap. Opening another app works while active, which may be a moment later.
     static func requestRenew() {
-        whenActive { start() }
+        whenActive {
+            UIApplication.shared.open(Renewal.url, options: [:]) { opened in
+                guard !opened else { return }
+                Task { @MainActor in tell("SideStore is not on this phone", "SideStore is what renews OTF.") }
+            }
+        }
     }
 
     private static func whenActive(_ work: @escaping @MainActor () -> Void) {
@@ -137,50 +109,6 @@ enum RenewalCenter {
                 try? await Task.sleep(for: .milliseconds(250))
             }
         }
-    }
-
-    private static var sideStoreInstalled: Bool { UIApplication.shared.canOpenURL(Renewal.url) }
-
-    private static func start() {
-        switch RenewRoute.choose(shortcutSetUp: UserDefaults.standard.bool(forKey: Renewal.useShortcutKey),
-                                 sideStoreInstalled: sideStoreInstalled) {
-        case .shortcut: launch(Renewal.shortcutURL)
-        case .sideStore: launch(Renewal.url)
-        case .unavailable: tell("Renewing is not set up", RenewRoute.unavailableLine)
-        }
-    }
-
-    private static func launch(_ link: URL) {
-        UIApplication.shared.open(link, options: [:]) { opened in
-            Task { @MainActor in
-                if opened {
-                    UserDefaults.standard.set(Date(), forKey: pendingKey)
-                } else if link != Renewal.url, sideStoreInstalled {
-                    launch(Renewal.url)
-                } else {
-                    tell("Renewing is not set up", RenewRoute.unavailableLine)
-                }
-            }
-        }
-    }
-
-    /// SideStore and a plain `siboot refresh` shortcut report nothing back, so after one of
-    /// them the person is asked. Not on a shortcut that has reported by itself before.
-    static func askAboutStartedRenewal() async {
-        guard let started = UserDefaults.standard.object(forKey: pendingKey) as? Date,
-              Date().timeIntervalSince(started) > 5 else { return }
-        // A report may be arriving with this very activation.
-        try? await Task.sleep(for: .seconds(2))
-        guard UserDefaults.standard.object(forKey: pendingKey) != nil else { return }
-        UserDefaults.standard.removeObject(forKey: pendingKey)
-        let record = SigningRecord.load()
-        let reportedSince = [record.reportedAt, record.shortcutAt].contains { $0.map { $0 > started } ?? false }
-        let reportsByItself = UserDefaults.standard.bool(forKey: Renewal.useShortcutKey) && record.reportedAt != nil
-        guard !reportedSince, !reportsByItself else { return }
-        let alert = UIAlertController(title: "Did the renewal finish?", message: "Say yes only if it said it refreshed OTF.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "No", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Yes, it finished", style: .default) { _ in confirm() })
-        topController()?.present(alert, animated: true)
     }
 
     private static func topController() -> UIViewController? {

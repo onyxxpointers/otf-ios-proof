@@ -5,10 +5,6 @@ enum Renewal {
     /// Stock SideStore ignores an unknown host (SideStore/DeepLinks/URLHandler.swift), so
     /// there the link only brings SideStore to the front.
     static let url = URL(string: "sidestore://refresh-all")!
-    /// Optional, made by the user: turns the VPN on, waits, then opens `url`.
-    static let shortcutName = "Renew OTF"
-    static let shortcutURL = URL(string: "shortcuts://run-shortcut?name=Renew%20OTF")!
-    static let useShortcutKey = "renewalUsesShortcut"
     static let requirement = "Wi-Fi and WireGuard must be on."
     static let category = "EXPIRY"
     static let unknownCategory = "EXPIRY_UNKNOWN"
@@ -16,6 +12,8 @@ enum Renewal {
     static let snoozeAction = "SNOOZE_SIGNING"
     static let snooze: TimeInterval = 3 * 3600
     static let window: TimeInterval = 3 * 86400
+    /// How close to the end Settings starts to say so.
+    static let warning: TimeInterval = 86400
 }
 
 /// When to remind. Pure date arithmetic in the given calendar, so time zones and DST are

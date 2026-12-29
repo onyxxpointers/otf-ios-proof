@@ -38,9 +38,9 @@ enum SimulatorHooks {
         if env["OTF_RUN_PAY_INTENT"] == "1" {
             Task {
                 var intent = LogCardPaymentIntent()
-                intent.amount = "12,50 z\u{142}"
-                intent.merchant = "Stub shop & co"
-                intent.card = "Stub card"
+                intent.amount = env["OTF_PAY_AMOUNT"] ?? "12,50 z\u{142}"
+                intent.merchant = env["OTF_PAY_SHOP"] ?? "Stub shop & co"
+                intent.card = env["OTF_PAY_CARD"] ?? "Stub card"
                 _ = try? await intent.perform()
             }
         }
@@ -62,7 +62,7 @@ enum SimulatorHooks {
                     await post("beat", ["builds": IconPicker.builds])
                     // While the change is pending, under the system's alert, rebuild the picker
                     // again and again. Not before: the screen is left alone while it opens.
-                    if IconPicker.changing { RenewalPromptModel.shared.redraw += 1 }
+                    if IconPicker.changing { IconSheet.shared.redraw += 1 }
                     try? await Task.sleep(for: .milliseconds(500))
                 }
             }
@@ -100,6 +100,10 @@ enum SimulatorHooks {
         _ = try? await URLSession.shared.data(for: request)
     }
 
+    private static func env(_ name: String, _ fallback: Double) -> Double {
+        ProcessInfo.processInfo.environment[name].flatMap(Double.init) ?? fallback
+    }
+
     /// Writes known samples through the normal permission sheet, then runs a real sync.
     @MainActor
     private static func seedAndSync() async {
@@ -116,7 +120,7 @@ enum SimulatorHooks {
             let asleep = HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue
             // Two sources' worth of overlap: the union is 59 minutes, the naive sum 88.
             try await store.save([
-                HKQuantitySample(type: steps, quantity: HKQuantity(unit: .count(), doubleValue: 4321), start: ago(3600), end: now),
+                HKQuantitySample(type: steps, quantity: HKQuantity(unit: .count(), doubleValue: env("OTF_SEED_STEPS", 4321)), start: ago(3600), end: now),
                 HKQuantitySample(type: rest, quantity: HKQuantity(unit: HKUnit.count().unitDivided(by: .minute()), doubleValue: 51), start: ago(180), end: ago(120)),
                 HKCategorySample(type: sleep, value: asleep, start: ago(3600), end: ago(60)),
                 HKCategorySample(type: sleep, value: asleep, start: ago(1800), end: ago(60)),

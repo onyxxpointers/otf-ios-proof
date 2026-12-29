@@ -78,6 +78,21 @@ enum SigningState: Equatable {
         return nil
     }
 
+    /// What the page's Settings is told: a date only when renewal looks to be failing, which is
+    /// a last day with no newer date and nothing reported. SideStore reports nothing and does
+    /// not change the bundle, so before that day there is nothing to say either way.
+    func settings(now: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> (expires: Date?, sentence: String) {
+        let fine = (expires: Date?.none, sentence: "No renewal problem seen.")
+        switch self {
+        case .exact(let until, _):
+            return until.timeIntervalSince(now) <= Renewal.warning ? (until, sentence(locale: locale, timeZone: timeZone)) : fine
+        case .about(let until, _, _):
+            return until.timeIntervalSince(now) <= Renewal.warning ? (nil, sentence(locale: locale, timeZone: timeZone)) : fine
+        case .renewedSince, .unsigned:
+            return fine
+        }
+    }
+
     /// Only a date that is really known.
     var knownExpiry: Date? {
         if case .exact(let until, _) = self { return until }
@@ -99,32 +114,12 @@ enum SigningState: Equatable {
         case .about(let until, let renewed, .person):
             return "Renewed \(text(renewed, "dMMM")), good until about \(text(until, "dMMM"))."
         case .about(let until, let renewed, .shortcut):
-            return "Your shortcut reported a renewal on \(text(renewed, "dMMM")), so good until about \(text(until, "dMMM"))."
+            return "A renewal was reported on \(text(renewed, "dMMM")), so good until about \(text(until, "dMMM"))."
         case .renewedSince(let date):
             return "Renewed after \(text(date, "dMMM")). The new end date is not known."
         case .unsigned:
             return "No signing date."
         }
-    }
-}
-
-/// Which renewal tool "Renew now" uses.
-enum RenewRoute: Equatable {
-    case shortcut, sideStore, unavailable
-
-    static func choose(shortcutSetUp: Bool, sideStoreInstalled: Bool) -> RenewRoute {
-        if shortcutSetUp { return .shortcut }
-        return sideStoreInstalled ? .sideStore : .unavailable
-    }
-
-    static let unavailableLine = "Make the \u{201C}Renew OTF\u{201D} shortcut from the setup guide, then switch it on in this screen."
-}
-
-/// When the end is unknown the person is asked once; the weekly reminder does the rest.
-enum UnknownEnd {
-    static func shouldAsk(_ state: SigningState, askedFor: Date?) -> Bool {
-        guard let since = state.unknownSince else { return false }
-        return since != askedFor
     }
 }
 

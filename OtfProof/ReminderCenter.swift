@@ -12,7 +12,7 @@ enum ReminderCenter {
     /// As last asked, so it is known before the page's first script runs.
     static var allowed: Bool { UserDefaults.standard.bool(forKey: allowedKey) }
 
-    static var capabilities: [String] { allowed ? [ReminderList.capability] : [] }
+    static var capabilities: [String] { (allowed ? [ReminderList.capability] : []) + (IconSwitch.offered ? ["icons"] : []) }
 
     static func checkAllowed() async {
         let s = await UNUserNotificationCenter.current().notificationSettings()

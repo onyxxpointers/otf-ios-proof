@@ -96,48 +96,38 @@ final class ProofTests: XCTestCase {
         app(["OTF_SKIP_HEALTH": "1", "OTF_TEST_EXPIRY_HOURS": "48"].merging(extra) { _, new in new })
     }
 
-    func test3RenewalSheetOffersRenewOrSnooze() throws {
+    /// Close to the end and nothing popping up: no screen, no alert, only what Settings is told.
+    func test3NothingAboutRenewingBlocksTheApp() throws {
         _ = http("/_mode", ["cmd": 200])
-        let first = signingApp(["OTF_TEST_RESET_REMINDERS": "1"])
-        first.launch()
-        XCTAssertTrue(first.staticTexts["Renew OTF"].waitForExistence(timeout: 60), "sheet did not appear with 48 hours left")
-        XCTAssertTrue(first.buttons["Renew now"].exists)
-        XCTAssertTrue(first.buttons["Snooze 3 hours"].exists)
-        let status = first.staticTexts.matching(NSPredicate(format: "label CONTAINS 'silent reminders set'")).firstMatch
-        XCTAssertTrue(status.waitForExistence(timeout: 30), "backup reminders were not scheduled")
-        attach("renewal-sheet")
-        first.swipeDown(velocity: .fast)
-        XCTAssertTrue(first.staticTexts["Renew OTF"].exists, "the sheet cannot be swiped away")
-        first.buttons["Renew now"].tap()
-        XCTAssertTrue(first.alerts["Renewing is not set up"].waitForExistence(timeout: 20))
-        attach("sidestore-missing")
-        first.alerts.buttons["OK"].tap()
-        first.buttons["Snooze 3 hours"].tap()
-        XCTAssertTrue(first.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
-        first.terminate()
-
-        let second = signingApp([:])
-        second.launch()
-        XCTAssertTrue(second.webViews.firstMatch.waitForExistence(timeout: 60))
-        Thread.sleep(forTimeInterval: 5)
-        XCTAssertFalse(second.staticTexts["Renew OTF"].exists, "snooze must hold across launches")
+        let app = signingApp([:])
+        app.launch()
+        let button = app.webViews.buttons["Start timer"]
+        XCTAssertTrue(button.waitForExistence(timeout: 60))
+        Thread.sleep(forTimeInterval: 6)
+        XCTAssertTrue(button.isHittable, "something covers the page")
+        XCTAssertEqual(app.alerts.count, 0)
+        XCTAssertFalse(app.staticTexts["Renew OTF"].exists)
+        attach("no-renewal-screen")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertTrue(button.isHittable, "something came up on returning")
+        XCTAssertEqual(app.alerts.count, 0)
     }
 
     /// Answers the real Health permission sheet, then checks what reaches the backend.
     /// The renewal screen opens any time from the page, and an alternate icon can be set.
-    func test4RenewalScreenFromThePage() throws {
+    func test4RenewOnlyWhenAsked() throws {
         let app = app(["OTF_SKIP_HEALTH": "1"])
         app.launch()
         let open = app.webViews.buttons["Open renewal"]
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
-        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["Renew now"].exists)
-        XCTAssertFalse(app.buttons["Snooze 3 hours"].exists, "nothing is due")
-        XCTAssertTrue(app.buttons["App icon"].exists)
-        attach("renewal-screen")
-        app.buttons["Close"].tap()
-        XCTAssertTrue(app.staticTexts["Renew OTF"].waitForNonExistence(timeout: 10))
+        // There is no SideStore in a simulator, and that is all it says.
+        XCTAssertTrue(app.alerts["SideStore is not on this phone"].waitForExistence(timeout: 20))
+        attach("sidestore-missing")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
     }
 
     /// Whether the app's main thread is still running: it sends a beat twice a second. Asked
@@ -158,14 +148,9 @@ final class ProofTests: XCTestCase {
         _ = http("/_mode", ["cmd": 200])
         let app = app(["OTF_SKIP_HEALTH": "1", "OTF_HEARTBEAT": "1"])
         app.launch()
-        let open = app.webViews.buttons["Open renewal"]
+        let open = app.webViews.buttons["App icon"]
         XCTAssertTrue(open.waitForExistence(timeout: 60))
         open.tap()
-        // The count of reminders arrives a moment later and moves the buttons; a tap during
-        // that lands beside them.
-        let status = app.staticTexts.matching(NSPredicate(format: "identifier == 'renewal-status' AND label CONTAINS 'reminders'"))
-        XCTAssertTrue(status.firstMatch.waitForExistence(timeout: 20))
-        app.buttons["App icon"].tap()
         let grid = app.buttons["Goal"].waitForExistence(timeout: 20)
         // What was on screen instead goes into the log, which is all that can be read afterwards.
         if !grid { print("ICONGRID missing\n\(app.debugDescription)") }
@@ -183,7 +168,7 @@ final class ProofTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Current: Goal"].waitForExistence(timeout: 20), "the icon did not change")
         attach("icon-picker")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.buttons["Renew now"].waitForExistence(timeout: 20), "the app no longer answers")
+        XCTAssertTrue(open.waitForExistence(timeout: 20), "the app no longer answers")
     }
 
     private func pending() -> [[String: Any]] {

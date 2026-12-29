@@ -19,6 +19,11 @@ targets:
     info:
       path: OtfProof/Info.plist
       properties:
+        CFBundleDisplayName: OTF
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: app.otf.proof.icons
+            UIApplicationShortcutItemTitle: Change app icon
+            UIApplicationShortcutItemIconSymbolName: square.grid.2x2
         NSSupportsLiveActivities: YES
         UILaunchScreen: {}
         CFBundleURLTypes:
@@ -87,6 +92,22 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.uitests
+    dependencies:
+      - target: OtfProof
+  # Screenshots for the branch claude/proof; not part of the tests.
+  OtfShots:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - OtfShots
+    info:
+      path: OtfShots/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.otf.proof.shots
     dependencies:
       - target: OtfProof
   OtfSpike:
@@ -158,6 +179,12 @@ schemes:
         OtfProofUnitTests: [test]
     test:
       targets: [OtfProofUnitTests]
+  OtfShots:
+    build:
+      targets:
+        OtfProof: all
+    test:
+      targets: [OtfShots]
   OtfSpike:
     build:
       targets:
