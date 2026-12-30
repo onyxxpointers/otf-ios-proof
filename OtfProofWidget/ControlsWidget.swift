@@ -17,18 +17,49 @@ struct ControlsProvider: TimelineProvider {
     }
 }
 
+/// The Lock Screen has room for two short rows.
+struct LockControlsView: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Water \(Int(WidgetState.num("waterMl"))) ml").font(.caption).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Button(intent: LogGlass()) { Image(systemName: "drop.circle.fill").font(.body) }.accessibilityLabel("Log a glass")
+            }
+            if !WidgetState.str("topMit").isEmpty {
+                HStack(spacing: 6) {
+                    Text(WidgetState.str("topMit")).font(.caption).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.body) }.accessibilityLabel("Mark done")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .containerBackground(for: .widget) { Color.clear }
+    }
+}
+
 struct ControlsWidgetView: View {
     let entry: ControlsEntry
+    @Environment(\.widgetFamily) private var family
+
     var body: some View {
+        if family == .accessoryRectangular { LockControlsView() } else { home }
+    }
+
+    @ViewBuilder private var home: some View {
         let timer = SharedStore.timer()
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("OTF controls").font(.caption).bold()
-                Spacer()
-                if timer.paused {
-                    Text(otfClock(timer.elapsed(at: Date()))).font(.caption).monospacedDigit()
-                } else if timer.running {
-                    Text(timer.effectiveStart, style: .timer).font(.caption).monospacedDigit()
+            if family != .systemSmall || timer.running {
+                HStack {
+                    Text("OTF").font(.caption).bold()
+                    Spacer()
+                    if timer.paused {
+                        Text(otfClock(timer.elapsed(at: Date()))).font(.caption).monospacedDigit()
+                    } else if timer.running {
+                        Text(timer.effectiveStart, style: .timer).font(.caption).monospacedDigit()
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
             }
             if timer.running {
@@ -59,7 +90,7 @@ struct ControlsWidgetView: View {
             }
             if !WidgetState.str("topMit").isEmpty {
                 HStack(spacing: 8) {
-                    Text(WidgetState.str("topMit")).font(.caption2).lineLimit(1)
+                    Text(WidgetState.str("topMit")).font(.caption2).lineLimit(2)
                     Spacer()
                     Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.title3) }.accessibilityLabel("Mark done")
                 }

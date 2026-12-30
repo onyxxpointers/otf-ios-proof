@@ -2,6 +2,7 @@ import Foundation
 import ActivityKit
 import AppIntents
 import WidgetKit
+import os
 
 struct TimerAttrs: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
@@ -32,6 +33,10 @@ enum WidgetState {
 }
 
 enum LiveTimer {
+    /// The card of a rest between sets while no session is timed; a workout runs no timer.
+    static let restName = "Rest"
+    static let log = Logger(subsystem: "app.otf.proof", category: "card")
+
     static func contentState(_ t: TimerState, now: Date = Date()) -> TimerAttrs.ContentState {
         let rest = SharedStore.restEndsAt().flatMap { $0 > now ? $0 : nil }
         return TimerAttrs.ContentState(startedAt: t.effectiveStart, restEndsAt: rest, paused: t.paused, pausedElapsed: t.elapsed(at: now))
@@ -62,7 +67,23 @@ enum LiveTimer {
 
     static func setRest(_ rest: Date?) async {
         SharedStore.setRestEndsAt(rest)
-        await refresh()
+        if SharedStore.timer().running { return await refresh() }
+        let cards = Activity<TimerAttrs>.activities.filter {
+            $0.attributes.taskName == restName && ($0.activityState == .active || $0.activityState == .stale)
+        }
+        if let rest, rest > Date() {
+            // It cannot end itself; past this date it shows that the rest is over.
+            let content = ActivityContent(state: contentState(SharedStore.timer()), staleDate: rest)
+            if let card = cards.first {
+                await card.update(content)
+            } else if ActivityAuthorizationInfo().areActivitiesEnabled {
+                for card in Activity<RenewalAttrs>.activities { await card.end(nil, dismissalPolicy: .immediate) }
+                _ = try? Activity<TimerAttrs>.request(attributes: TimerAttrs(taskName: restName), content: content, pushType: nil)
+            }
+        } else {
+            for card in cards { await card.end(nil, dismissalPolicy: .immediate) }
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     static func refresh() async {
@@ -75,8 +96,12 @@ enum LiveTimer {
     @discardableResult
     static func change(_ body: (inout TimerState) -> Bool) async -> Bool {
         var t = SharedStore.timer()
-        guard body(&t) else { return false }
+        guard body(&t) else {
+            log.notice("timer change did not apply, running=\(t.running) paused=\(t.paused)")
+            return false
+        }
         t.save(SharedStore.suite)
+        log.notice("timer change: running=\(t.running) paused=\(t.paused) cards=\(Activity<TimerAttrs>.activities.count)")
         await refresh()
         return true
     }

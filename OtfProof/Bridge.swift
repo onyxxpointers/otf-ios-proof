@@ -1,5 +1,6 @@
 import Foundation
 import WebKit
+import os
 import UserNotifications
 import WidgetKit
 import ActivityKit
@@ -140,7 +141,17 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     private nonisolated static func follow(_ page: PageTimerState) async {
         let timer = SharedStore.timer()
-        let hasCard = Activity<TimerAttrs>.activities.contains { $0.activityState == .active || $0.activityState == .stale }
+        // A rest that is still counting down has its card without any timer.
+        let resting = SharedStore.restEndsAt().map { $0 > Date() } ?? false
+        let hasCard = Activity<TimerAttrs>.activities.contains {
+            ($0.activityState == .active || $0.activityState == .stale) && !(resting && $0.attributes.taskName == LiveTimer.restName)
+        }
+        let said = switch page {
+        case .unreadable: "unreadable"
+        case .stopped: "stopped"
+        case .running: "running"
+        }
+        LiveTimer.log.notice("page timer \(said, privacy: .public), here running=\(timer.running) paused=\(timer.paused)")
         switch TimerReconcile.action(page: page, running: timer.running, startedAt: timer.startedAt, hasCard: hasCard) {
         case .keep: break
         case .end:

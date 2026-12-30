@@ -92,7 +92,9 @@ final class Shots: XCTestCase {
     private func unlock() {
         let locked = app.webViews.buttons["Unlock with Face ID"]
         let field = app.webViews.secureTextFields.firstMatch
-        for _ in 0..<60 where !signedIn.exists && !field.exists && !locked.exists { pause(1) }
+        let minimise = web("Minimise, the workout keeps running")
+        for _ in 0..<60 where !signedIn.exists && !field.exists && !locked.exists && !minimise.exists { pause(1) }
+        if minimise.exists && !locked.exists { minimise.tap() }
         if signedIn.exists { return }
         if locked.exists {
             // Whatever screen the page was left on comes back, so only the lock going counts.
@@ -100,7 +102,11 @@ final class Shots: XCTestCase {
                 pause(2)
                 allow()
                 post("/_face", [:])
-                if locked.waitForNonExistence(timeout: 10) { return }
+                if locked.waitForNonExistence(timeout: 10) {
+                    pause(1)
+                    if minimise.exists { minimise.tap() }
+                    return
+                }
                 if locked.exists { locked.tap() }
             }
             XCTFail("Face ID did not unlock")
@@ -160,8 +166,9 @@ final class Shots: XCTestCase {
         post("/_face", ["enrol": true])
         launch()
         _ = find(app.webViews.secureTextFields.firstMatch, "passcode-screen", 90)
-        pause(3)
-        shot("01-first-open-passcode")
+        for _ in 0..<30 where !web("Open OTF").isHittable { pause(1) }
+        pause(6)
+        simShot("01-first-open-passcode")
         unlock()
         pause(4)
         shot("02-dashboard")
@@ -298,12 +305,15 @@ final class Shots: XCTestCase {
             dump("lock-timer", springboard)
             XCTFail("no Pause button on the Lock Screen")
         }
+        let paused = springboard.buttons["Resume"].firstMatch.waitForExistence(timeout: 20)
         pause(3)
         shot("43-lock-screen-timer-paused")
+        if !paused { dump("lock-timer-after-pause", springboard) }
         if !tapIfThere(springboard, "Stop", 5) { _ = tapIfThere(springboard, "Stop and log", 3) }
         pause(3)
         shot("44-lock-screen-timer-stopped")
         unlockDevice()
+        XCTAssertTrue(paused, "the card did not show the pause")
     }
 
     func test08RestLiveActivity() {
@@ -415,13 +425,32 @@ final class Shots: XCTestCase {
         pause(3)
         dump("lock-widget-choices", springboard)
         shot("66-lock-widget-choices")
-        let choice = springboard.cells.firstMatch
-        if choice.exists { choice.tap() }
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        pause(3)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.49)).tap()
         pause(2)
-        _ = tapIfThere(springboard, "close", 3)
-        _ = tapIfThere(springboard, "Close", 3)
+        shot("66b-lock-widget-placed")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        pause(2)
         _ = tapIfThere(springboard, "Done", 5)
-        pause(4)
+        pause(3)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+        pause(3)
+        lock()
+        pause(2)
         shot("67-lock-screen-widget")
+    }
+
+    /// The only thing said about renewing: one line, on the last day.
+    func test12SettingsOnTheLastDay() {
+        launch(["OTF_TEST_EXPIRY_HOURS": "20"])
+        unlock()
+        shot("70-last-day-app-opens-as-usual")
+        tapWeb("Settings")
+        pause(1)
+        let row = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'iPhone app'")).firstMatch
+        find(row, "iphone-row").tap()
+        pause(2)
+        shot("71-settings-renewal-last-day")
     }
 }

@@ -157,7 +157,7 @@ jobs:
     outputs:
       started: ${{ steps.started.outputs.started }}
     continue-on-error: true
-    timeout-minutes: 75
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:
@@ -172,11 +172,28 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$plist"
           udid=$(ci/pick_sim.sh)
           echo "UDID=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          echo "TESTS_UDID=$(xcrun simctl clone "$udid" otf-tests)" >> "$GITHUB_ENV"
           mkdir -p results/shots site
-      - name: screenshots
+      - name: unit and UI tests
         run: |
+          export UDID="$TESTS_UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          ci/run_tests.sh unit OtfProofUnit 105 || echo "UNIT TESTS FAILED" | tee results/failed-unit
+          python3 -I ci/stub.py > results/stub.log 2>&1 &
+          stub=$!
+          curl -fsS --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/_log
+          export TEST_RUNNER_OTF_TEST_SYNC_CODE="test-$(uuidgen)"
+          ci/run_tests.sh ui OtfProof 9 || echo "UI TESTS FAILED" | tee results/failed-ui
+          kill $stub
+          xcrun simctl shutdown "$UDID"
+          for n in unit ui; do echo "TESTS $n $(cat results/$n.json 2>/dev/null | tr -d '\n')"; done
+          grep -hE "error: |Test Case .*failed" results/*.log 2>/dev/null | head -40 || true
+      - name: screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
           PROOF_UDID="$UDID" PROOF_SHOTS="$PWD/results/shots" nohup python3 -I ci/proof/server.py "$PWD/site" > results/server.log 2>&1 &
           curl -fsS --retry 90 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/state
           xcodebuild test -project OtfProof.xcodeproj -scheme OtfShots -destination "id=$UDID" \
@@ -187,7 +204,7 @@ jobs:
           echo "--- what reached the stand-in worker"
           grep -E "^(POST|PUT) " results/server.log | sort | uniq -c
           echo "--- the app's own log"
-          xcrun simctl spawn "$UDID" log show --last 45m --info --predicate 'subsystem == "app.otf.proof"' 2>/dev/null | tail -150 | cut -c1-260
+          xcrun simctl spawn "$UDID" log show --last 60m --info --predicate 'subsystem == "app.otf.proof"' 2>/dev/null | tail -150 | cut -c1-260
       - name: pictures into the log
         if: ${{ !cancelled() }}
         run: |
