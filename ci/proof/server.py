@@ -150,9 +150,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.notify("-p", "com.apple.BiometricKit.enrollmentChanged")
             else:
                 self.notify("-p", "com.apple.BiometricKit_Sim.pearl.match")
-        elif path == "/_shot":
+        elif path in ("/_shot", "/_simshot"):
             folder = os.environ.get("PROOF_SHOTS", ".")
             name = re.sub(r"[^A-Za-z0-9_-]", "-", str(body.get("name", "shot")))
+            if path == "/_simshot":
+                subprocess.run(["xcrun", "simctl", "io", os.environ["PROOF_UDID"], "screenshot",
+                                os.path.join(folder, name + ".png")], check=False, timeout=60)
+                return {"ok": True}
             with open(os.path.join(folder, name + ".png"), "wb") as f:
                 f.write(base64.b64decode(body.get("png", "")))
         elif path == "/_event":

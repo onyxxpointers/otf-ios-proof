@@ -254,7 +254,9 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         }
     }
 
-    private func unlockIfLocked() {
+    func unlockIfLocked() {
+        // The Face ID sheet would cancel the system's question about a new icon.
+        if IconSheet.shared.shown { return }
         evaluate("typeof window.otfNativeUnlock === 'function'") { [weak self] value in
             if value as? Bool == true { self?.unlock() }
         }

@@ -16,7 +16,7 @@ struct OtfProofApp: App {
     var body: some Scene {
         WindowGroup {
             WebHold().ignoresSafeArea()
-                .sheet(isPresented: $icons.shown) { IconPicker(redraw: icons.redraw) }
+                .sheet(isPresented: $icons.shown, onDismiss: { Bridge.shared.unlockIfLocked() }) { IconPicker(redraw: icons.redraw) }
                 .onOpenURL { url in
                     guard PayLink.matches(url) else { return RenewalCenter.handle(url) }
                     if let query = PayLink.query(from: url) { Bridge.shared.openPay(query) }

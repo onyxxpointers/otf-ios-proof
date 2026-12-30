@@ -184,6 +184,10 @@ jobs:
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > results/xcodebuild.log 2>&1 || true
           grep -E "Test Case .*(passed|failed)|error: |SHOT-TAKEN|REMINDER" results/xcodebuild.log | cut -c1-300
           grep -A120 "^DUMP " results/xcodebuild.log | cut -c1-220 | head -700 || true
+          echo "--- what reached the stand-in worker"
+          grep -E "^(POST|PUT) " results/server.log | sort | uniq -c
+          echo "--- the app's own log"
+          xcrun simctl spawn "$UDID" log show --last 45m --info --predicate 'subsystem == "app.otf.proof"' 2>/dev/null | tail -150 | cut -c1-260
       - name: pictures into the log
         if: ${{ !cancelled() }}
         run: |

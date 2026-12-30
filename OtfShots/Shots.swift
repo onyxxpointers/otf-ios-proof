@@ -42,6 +42,12 @@ final class Shots: XCTestCase {
         print("SHOT-TAKEN \(name)")
     }
 
+    /// Taken by the simulator itself, which also draws what is in the Dynamic Island.
+    private func simShot(_ name: String) {
+        post("/_simshot", ["name": name])
+        print("SHOT-TAKEN \(name)")
+    }
+
     /// What is on screen, for working out why something was not found.
     private func dump(_ what: String, _ host: XCUIApplication) {
         let lines = host.debugDescription.split(separator: "\n").filter {
@@ -89,14 +95,15 @@ final class Shots: XCTestCase {
         for _ in 0..<60 where !signedIn.exists && !field.exists && !locked.exists { pause(1) }
         if signedIn.exists { return }
         if locked.exists {
-            pause(2)
-            allow()
-            post("/_face", [:])
-            if signedIn.waitForExistence(timeout: 15) { return }
-            locked.tap()
-            pause(2)
-            allow()
-            post("/_face", [:])
+            // Whatever screen the page was left on comes back, so only the lock going counts.
+            for _ in 0..<3 {
+                pause(2)
+                allow()
+                post("/_face", [:])
+                if locked.waitForNonExistence(timeout: 10) { return }
+                if locked.exists { locked.tap() }
+            }
+            XCTFail("Face ID did not unlock")
         } else {
             find(field, "passcode-field").tap()
             field.typeText(passcode)
@@ -153,6 +160,7 @@ final class Shots: XCTestCase {
         post("/_face", ["enrol": true])
         launch()
         _ = find(app.webViews.secureTextFields.firstMatch, "passcode-screen", 90)
+        pause(3)
         shot("01-first-open-passcode")
         unlock()
         pause(4)
@@ -177,6 +185,10 @@ final class Shots: XCTestCase {
             _ = find(entry, "quick-action", 10, in: springboard)
             if design == "Blue" { shot("06-long-press-menu") }
             entry.tap()
+            // The app asks for Face ID when it comes back; answer before touching the grid.
+            pause(2)
+            post("/_face", [:])
+            pause(2)
             let choice = find(app.buttons[design].firstMatch, "icon-grid")
             if design == "Blue" { shot("07-icon-picker") }
             choice.tap()
@@ -190,6 +202,9 @@ final class Shots: XCTestCase {
         }
         homeIcon().press(forDuration: 1.3)
         springboard.buttons["Change app icon"].firstMatch.tap()
+        pause(2)
+        post("/_face", [:])
+        pause(2)
         find(app.buttons["Centre circle"].firstMatch, "icon-grid").tap()
         _ = tapIfThere(springboard, "OK", 15)
     }
@@ -202,6 +217,8 @@ final class Shots: XCTestCase {
         let all = app.descendants(matching: .any)["UIA.Health.AuthSheet.AllCategoryButton"].firstMatch
         let turnOn = app.staticTexts["Turn On All"].firstMatch
         for _ in 0..<60 where !all.exists && !turnOn.exists { pause(1) }
+        post("/_face", [:])
+        pause(3)
         shot("20-health-permission")
         if all.exists { all.tap() } else { find(turnOn, "health-sheet").tap() }
         pause(1)
@@ -266,15 +283,17 @@ final class Shots: XCTestCase {
         pause(4)
         home()
         pause(2)
-        shot("40-island-timer")
+        simShot("40-island-timer")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
         pause(2)
-        shot("41-island-timer-open")
+        simShot("41-island-timer-open")
         home()
         lock()
         _ = tapIfThere(springboard, "Allow")
         pause(2)
         shot("42-lock-screen-timer")
+        post("/_face", [:])
+        pause(2)
         if !tapIfThere(springboard, "Pause", 8) {
             dump("lock-timer", springboard)
             XCTFail("no Pause button on the Lock Screen")
@@ -293,19 +312,21 @@ final class Shots: XCTestCase {
         tapWeb("Log something")
         tapWeb("Workout")
         tapWeb("Start Full body A")
-        tapWeb("Tick set 1 of Squat (Barbell)")
+        find(app.webViews.switches["Tick set 1 of Squat (Barbell)"].firstMatch, "tick-set").tap()
         pause(3)
         home()
         pause(1)
-        shot("45-island-rest")
+        simShot("45-island-rest")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
         pause(2)
-        shot("46-island-rest-open")
+        simShot("46-island-rest-open")
         home()
         lock()
         _ = tapIfThere(springboard, "Allow")
         pause(1)
         shot("47-lock-screen-rest")
+        post("/_face", [:])
+        pause(2)
         let plus = springboard.buttons["Add 15 seconds"].firstMatch
         if plus.waitForExistence(timeout: 8) {
             plus.tap()
@@ -381,8 +402,8 @@ final class Shots: XCTestCase {
         pause(2)
         dump("lock-editor", springboard)
         shot("64-lock-editor")
-        let slot = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'add widgets'")).firstMatch
-        find(slot, "widget-slot", 10, in: springboard).tap()
+        // "ADD WIDGETS" is drawn but not offered to tests, so by place.
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79)).tap()
         pause(3)
         shot("65-lock-widget-list")
         let entry = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'OTF'")).firstMatch
