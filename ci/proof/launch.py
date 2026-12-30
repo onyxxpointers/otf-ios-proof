@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A first opening on a fresh install, with the page and with none to be had. The screen is filmed
-and the pictures are frames 0.5, 2, 5, 15 and 30 seconds after the launch was asked for: taking
+and the pictures are frames 0.5, 2, 5, 15, 30 and 60 seconds after the launch was asked for: taking
 screenshots at those moments is no good, each takes many seconds here.
 
 usage: launch.py <simulator udid> <OtfProof.app> <folder for the pictures>"""
@@ -58,14 +58,14 @@ for name, url, look in [("first-open", "http://127.0.0.1:8787/", "dark"), ("firs
     print("LAUNCH %s asked for at %s UTC" % (name, time.strftime("%H:%M:%S", time.gmtime())), flush=True)
     launch(url)
     print("LAUNCH %s launch returned after %.1f s" % (name, time.monotonic() - start - asked), flush=True)
-    time.sleep(max(0, asked + 33 - (time.monotonic() - start)))
+    time.sleep(max(0, asked + 63 - (time.monotonic() - start)))
     camera.send_signal(signal.SIGINT)
     camera.wait(timeout=60)
     wanted = []
-    for at in (0.5, 2, 5, 15, 30):
+    for at in (0.5, 2, 5, 15, 30, 60):
         wanted += ["%.2f" % (asked + at), os.path.join(folder, "00-%s-%ss.png" % (name, str(at).replace(".", "_")))]
     subprocess.run([frames, film, *wanted], check=True, timeout=120)
-    said = simctl("spawn", udid, "log", "show", "--last", "50s", "--style", "compact", "--predicate",
+    said = simctl("spawn", udid, "log", "show", "--last", "90s", "--style", "compact", "--predicate",
                   'subsystem == "app.otf.proof" AND category == "page"', check=False, capture_output=True, text=True).stdout
     for line in said.splitlines()[-12:]:
         print("LAUNCHLOG %s %s" % (name, line[:220]), flush=True)

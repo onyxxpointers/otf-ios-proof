@@ -53,12 +53,15 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     // MARK: the first paint
 
     private var triedCache = false
+    /// The document arrived. It may still not have been drawn: that can take many seconds more.
+    private var finished = false
     private var attempt = 0
 
     private func load(cacheOnly: Bool = false) {
         if PageLoad.shared.phase == .failed { PageLoad.shared.phase = .loading }
         var request = URLRequest(url: Bridge.startURL, timeoutInterval: 20)
         if cacheOnly { request.cachePolicy = .returnCacheDataDontLoad }
+        finished = false
         web?.load(request)
         Bridge.log.notice("loading the page\(cacheOnly ? " from the kept copy" : "", privacy: .public)")
         attempt += 1
@@ -67,7 +70,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         // A page that is merely slow still replaces the plain screen when it arrives.
         Task {
             try? await Task.sleep(for: .seconds(cacheOnly ? 4 : 15))
-            if mine == attempt, PageLoad.shared.phase == .loading {
+            if mine == attempt, !finished, PageLoad.shared.phase == .loading {
                 Bridge.log.notice("gave up waiting for the page")
                 PageLoad.shared.phase = .failed
             }
@@ -311,7 +314,10 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
-        revealIfDrawn(after: 4)
+        finished = true
+        // Only the page's own word that it has been drawn takes the launch screen away: content that is
+        // there and not yet drawn is a black screen. This is the last resort should that word never come.
+        revealIfDrawn(after: 60)
         payments.pageReloaded()
         grabCode()
         openPending()

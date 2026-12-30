@@ -373,6 +373,12 @@ final class Shots: XCTestCase {
         tapWeb("Start Full body A")
         find(app.webViews.switches["Tick set 1 of Squat (Barbell)"].firstMatch, "tick-set").tap()
         XCTAssertTrue(waitForPage("resting", 20) { ($0["restEnd"] as? Double ?? 0) > 0 }, "no rest started")
+        // A longer rest, with the page's own button: on a slow machine 90 s can run out before the end.
+        let longer = app.webViews.buttons.matching(NSPredicate(format: "label == '+15' OR label CONTAINS[c] 'add 15'")).firstMatch
+        for _ in 0..<8 {
+            if longer.exists { longer.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.65, dy: 0.918)).tap() }
+        }
+        pause(3)
         let first = page()["restEnd"] as? Double ?? 0
         pause(2)
         shot("45a-page-rest-before")
