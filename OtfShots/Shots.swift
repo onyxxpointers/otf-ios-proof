@@ -393,7 +393,7 @@ final class Shots: XCTestCase {
         let plus = springboard.buttons["Add 15 seconds"].firstMatch
         if plus.waitForExistence(timeout: 8) {
             plus.tap()
-            pause(1)
+            pause(4)
             shot("48-lock-screen-rest-plus-15")
         } else {
             dump("lock-rest", springboard)
@@ -405,6 +405,7 @@ final class Shots: XCTestCase {
         // Both taps: the rest in the page ends 30 seconds later than it did.
         let moved = waitForPage("rest 30 s later") { abs(($0["restEnd"] as? Double ?? 0) - first - 30000) < 1500 }
         shot("49-page-rest-after-plus-30")
+        print("PAGE rest end moved by \((page()["restEnd"] as? Double ?? 0) - first) ms after +15 on the island and +15 on the Lock Screen")
         XCTAssertTrue(moved, "the rest in the page did not move by 30 seconds")
     }
 
@@ -483,7 +484,7 @@ final class Shots: XCTestCase {
                 pause(1)
                 if !tapIfThere(springboard, look, 5) { dump("customise-\(look)", springboard) }
                 pause(3)
-                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)).tap()
                 pause(2)
             } else {
                 dump("edit-menu", springboard)
@@ -496,8 +497,14 @@ final class Shots: XCTestCase {
         if tapIfThere(springboard, "Customize", 8) {
             pause(1)
             _ = tapIfThere(springboard, "Default", 5) || tapIfThere(springboard, "Automatic", 2)
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)).tap()
         }
+        home()
+        pause(2)
+        app.activate()
+        unlock()
+        pause(3)
+        let before = Set(page()["done"] as? [String] ?? [])
         home()
         pause(2)
         if !tapIfThere(springboard, "Log a glass", 8) { dump("widgets", springboard) }
@@ -510,6 +517,9 @@ final class Shots: XCTestCase {
         let watered = waitForPage("water from the widget") { $0["water"] as? Int == water + 250 }
         let ticked = waitForPage("tick from the widget") { ($0["done"] as? [String] ?? []).contains("Send the invoice to Nordwind") }
         shot("62c-page-after-widget-taps")
+        let after = Set(page()["done"] as? [String] ?? [])
+        print("PAGE water \(water) then \(page()["water"] as? Int ?? -1); done before \(before.sorted()) after \(after.sorted())")
+        XCTAssertEqual(after, before.union(["Send the invoice to Nordwind"]), "one tap ticks one thing")
         XCTAssertTrue(watered, "the water button did not reach the page")
         XCTAssertTrue(ticked, "the tick did not reach the page")
     }
@@ -539,13 +549,10 @@ final class Shots: XCTestCase {
         find(entry, "lock-widget-otf", 5, in: springboard).tap()
         pause(3)
         shot("66-lock-widget-choices")
-        // The round one, then the wide one on the next page.
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        // The round one and the wide one, side by side.
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.28, dy: 0.74)).tap()
         pause(3)
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75))
-            .press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.75)))
-        pause(2)
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.74)).tap()
         pause(3)
         shot("66b-lock-widgets-placed")
         dump("lock-widgets-placed", springboard)
@@ -556,7 +563,7 @@ final class Shots: XCTestCase {
         shot("66c-lock-sheet-closed")
         dump("lock-sheet-closed", springboard)
         if !tapIfThere(springboard, "Done", 5) {
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.065)).tap()
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.037)).tap()
         }
         pause(4)
         shot("66d-lock-after-done")

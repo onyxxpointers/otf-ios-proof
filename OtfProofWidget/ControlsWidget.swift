@@ -135,29 +135,32 @@ struct MediumDay: View {
         }
     }
 
+    /// Only the circle ticks: a tap on the words opens the app, so a stray one completes nothing.
     private func row(_ thing: DaySummary.Thing) -> some View {
-        Button(intent: TickThing(name: thing.title)) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(thing.title)
-                        .font(.system(size: 13, weight: .semibold))
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                    if !thing.h.isEmpty {
-                        Text(thing.h).font(.system(size: 11)).foregroundStyle(Theme.quiet)
-                    }
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(thing.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                if !thing.h.isEmpty {
+                    Text(thing.h).font(.system(size: 11)).foregroundStyle(Theme.quiet)
                 }
-                Spacer(minLength: 0)
+            }
+            Spacer(minLength: 0)
+            Button(intent: TickThing(name: thing.title)) {
                 Image(systemName: "circle")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Theme.area(thing.k))
                     .widgetAccentable()
+                    .frame(width: 36)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel("Done: \(thing.title)")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Done: \(thing.title)")
+        .frame(maxHeight: .infinity)
     }
 }
 
