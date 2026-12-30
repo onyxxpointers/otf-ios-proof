@@ -490,6 +490,14 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             sendProfile()
         case .renew:
             RenewalCenter.requestRenew()
+        case .look:
+            let style: UIUserInterfaceStyle
+            switch LookChoice(message: dict) {
+            case .light: style = .light
+            case .dark: style = .dark
+            case .auto: style = .unspecified
+            }
+            web?.window?.overrideUserInterfaceStyle = style
         case .icons:
             IconSheet.shared.open()
         case .payTaken:

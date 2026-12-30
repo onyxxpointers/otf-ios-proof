@@ -745,6 +745,21 @@ final class PageTests: XCTestCase {
     }
 }
 
+final class LookTests: XCTestCase {
+    func testTheLookMessageIsUnderstood() {
+        XCTAssertEqual(PageCommand(message: ["cmd": "look", "choice": "dark"]), .look)
+        XCTAssertEqual(LookChoice(message: ["cmd": "look", "choice": "light"]), .light)
+        XCTAssertEqual(LookChoice(message: ["cmd": "look", "choice": "dark"]), .dark)
+        XCTAssertEqual(LookChoice(message: ["cmd": "look", "choice": "auto"]), .auto)
+    }
+
+    func testAnUnknownOrMissingChoiceLeavesItToThePhone() {
+        XCTAssertEqual(LookChoice(message: ["cmd": "look"]), .auto)
+        XCTAssertEqual(LookChoice(message: ["cmd": "look", "choice": "sepia"]), .auto)
+        XCTAssertEqual(LookChoice(message: ["cmd": "look", "choice": 1]), .auto)
+    }
+}
+
 final class UnknownEndTests: XCTestCase {
     private var cal: Calendar = {
         var c = Calendar(identifier: .gregorian)

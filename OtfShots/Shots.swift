@@ -562,16 +562,24 @@ final class Shots: XCTestCase {
         pause(3)
         shot("66c-lock-sheet-closed")
         dump("lock-sheet-closed", springboard)
-        let editing = springboard.buttons["editing-done"].firstMatch
-        for turn in 0..<4 where editing.exists {
-            if turn % 2 == 0 && editing.isHittable {
-                editing.tap()
+        // Saved once the gallery and its "Customize" are back. The list of widgets can still be in front:
+        // then there is no Done to find until it has been pulled down.
+        let gallery = springboard.buttons["Customize"].firstMatch
+        let done = springboard.buttons["editing-done"].firstMatch
+        let list = springboard.staticTexts["Add Widgets"].firstMatch
+        for turn in 0..<6 where !gallery.exists {
+            if list.exists && list.isHittable {
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+                    .press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)))
+            } else if done.exists && done.isHittable && turn % 2 == 0 {
+                done.tap()
             } else {
                 springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.038)).tap()
             }
             pause(4)
         }
-        print("LOCK editor still open: \(editing.exists)")
+        let saved = gallery.waitForExistence(timeout: 5)
+        print("LOCK widgets saved: \(saved)")
         shot("66d-lock-after-done")
         dump("lock-after-done", springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
@@ -580,6 +588,7 @@ final class Shots: XCTestCase {
         lock()
         pause(2)
         shot("67-lock-screen-widgets")
+        XCTAssertTrue(saved, "the Lock Screen editor did not close")
     }
 
     /// The only thing said about renewing: one line, on the last day.

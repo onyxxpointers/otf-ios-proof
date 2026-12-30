@@ -87,7 +87,7 @@ jobs:
       - name: unit tests
         id: unit
         if: ${{ !cancelled() }}
-        run: ci/run_tests.sh unit OtfProofUnit 105
+        run: ci/run_tests.sh unit OtfProofUnit 107
 
       - name: UI tests
         id: ui
@@ -179,7 +179,7 @@ jobs:
           export UDID="$TESTS_UDID"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
-          ci/run_tests.sh unit OtfProofUnit 105 || echo "UNIT TESTS FAILED" | tee results/failed-unit
+          ci/run_tests.sh unit OtfProofUnit 107 || echo "UNIT TESTS FAILED" | tee results/failed-unit
           python3 -I ci/stub.py > results/stub.log 2>&1 &
           stub=$!
           curl -fsS --retry 60 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/_log
