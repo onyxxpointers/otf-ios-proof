@@ -65,6 +65,10 @@ for name, url, look in [("first-open", "http://127.0.0.1:8787/", "dark"), ("firs
     for at in (0.5, 2, 5, 15, 30):
         wanted += ["%.2f" % (asked + at), os.path.join(folder, "00-%s-%ss.png" % (name, str(at).replace(".", "_")))]
     subprocess.run([frames, film, *wanted], check=True, timeout=120)
+    said = simctl("spawn", udid, "log", "show", "--last", "50s", "--style", "compact", "--predicate",
+                  'subsystem == "app.otf.proof" AND category == "page"', check=False, capture_output=True, text=True).stdout
+    for line in said.splitlines()[-12:]:
+        print("LAUNCHLOG %s %s" % (name, line[:220]), flush=True)
 simctl("terminate", udid, "app.otf.proof", check=False, capture_output=True)
 simctl("uninstall", udid, "app.otf.proof", check=False)
 simctl("ui", udid, "appearance", "light", check=False)

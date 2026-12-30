@@ -382,7 +382,7 @@ final class Shots: XCTestCase {
         openIsland()
         simShot("46-island-rest-open")
         islandTap("Add 15 seconds", 0.575)
-        pause(2)
+        pause(5)
         simShot("46b-island-rest-plus-15")
         home()
         lock()
@@ -562,10 +562,16 @@ final class Shots: XCTestCase {
         pause(3)
         shot("66c-lock-sheet-closed")
         dump("lock-sheet-closed", springboard)
-        if !tapIfThere(springboard, "Done", 5) {
-            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.037)).tap()
+        let editing = springboard.buttons["editing-done"].firstMatch
+        for turn in 0..<4 where editing.exists {
+            if turn % 2 == 0 && editing.isHittable {
+                editing.tap()
+            } else {
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.038)).tap()
+            }
+            pause(4)
         }
-        pause(4)
+        print("LOCK editor still open: \(editing.exists)")
         shot("66d-lock-after-done")
         dump("lock-after-done", springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()

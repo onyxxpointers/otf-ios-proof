@@ -60,11 +60,17 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         var request = URLRequest(url: Bridge.startURL, timeoutInterval: 20)
         if cacheOnly { request.cachePolicy = .returnCacheDataDontLoad }
         web?.load(request)
+        Bridge.log.notice("loading the page\(cacheOnly ? " from the kept copy" : "", privacy: .public)")
         attempt += 1
         let mine = attempt
+        // Asking for the kept copy when there is none reports nothing at all, so it gets a few seconds only.
+        // A page that is merely slow still replaces the plain screen when it arrives.
         Task {
-            try? await Task.sleep(for: .seconds(25))
-            if mine == attempt, PageLoad.shared.phase == .loading { PageLoad.shared.phase = .failed }
+            try? await Task.sleep(for: .seconds(cacheOnly ? 4 : 15))
+            if mine == attempt, PageLoad.shared.phase == .loading {
+                Bridge.log.notice("gave up waiting for the page")
+                PageLoad.shared.phase = .failed
+            }
         }
     }
 
