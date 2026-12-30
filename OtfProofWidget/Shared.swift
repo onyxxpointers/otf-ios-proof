@@ -10,6 +10,7 @@ struct TimerAttrs: ActivityAttributes {
         var restEndsAt: Date?
         var paused: Bool
         var pausedElapsed: TimeInterval = 0
+        var area = ""
     }
     var taskName: String
 }
@@ -39,7 +40,7 @@ enum LiveTimer {
 
     static func contentState(_ t: TimerState, now: Date = Date()) -> TimerAttrs.ContentState {
         let rest = SharedStore.restEndsAt().flatMap { $0 > now ? $0 : nil }
-        return TimerAttrs.ContentState(startedAt: t.effectiveStart, restEndsAt: rest, paused: t.paused, pausedElapsed: t.elapsed(at: now))
+        return TimerAttrs.ContentState(startedAt: t.effectiveStart, restEndsAt: rest, paused: t.paused, pausedElapsed: t.elapsed(at: now), area: WidgetState.str("timerArea"))
     }
 
     /// `from` carries on a session that began somewhere else.
@@ -47,6 +48,7 @@ enum LiveTimer {
         // The timer takes priority over the renewal card.
         for card in Activity<RenewalAttrs>.activities { await card.end(nil, dismissalPolicy: .immediate) }
         WidgetState.set("timerTitle", name)
+        if from == nil { WidgetState.set("timerArea", nil) }
         SharedStore.setRestEndsAt(nil)
         var t = from ?? TimerState()
         if from == nil { t.start(at: Date()) }
@@ -84,6 +86,13 @@ enum LiveTimer {
             for card in cards { await card.end(nil, dismissalPolicy: .immediate) }
         }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// From the card: moves the rest, and leaves the change for the page.
+    static func nudgeRest(_ seconds: Double) async {
+        await setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(seconds)))
+        WidgetState.set("restAdj", WidgetState.num("restAdj") + seconds)
+        await MainActor.run { NotificationCenter.default.post(name: Commands.changed, object: nil) }
     }
 
     static func refresh() async {
@@ -146,7 +155,7 @@ struct RestPlus15: LiveActivityIntent {
     static var title: LocalizedStringResource = "Plus 15 seconds"
     static var description: IntentDescription = "Adds 15 seconds to the rest timer"
     func perform() async throws -> some IntentResult {
-        await LiveTimer.setRest((SharedStore.restEndsAt() ?? Date()).addingTimeInterval(15))
+        await LiveTimer.nudgeRest(15)
         return .result()
     }
 }
@@ -155,7 +164,7 @@ struct RestMinus15: LiveActivityIntent {
     static var title: LocalizedStringResource = "Minus 15 seconds"
     static var description: IntentDescription = "Removes 15 seconds from the rest timer"
     func perform() async throws -> some IntentResult {
-        await LiveTimer.setRest(max(Date(), (SharedStore.restEndsAt() ?? Date()).addingTimeInterval(-15)))
+        await LiveTimer.nudgeRest(-15)
         return .result()
     }
 }
@@ -217,6 +226,25 @@ struct FileMoney: AppIntent {
     func perform() async throws -> some IntentResult {
         WidgetState.set("pendingOpen", "file")
         await MainActor.run { NotificationCenter.default.post(name: Commands.changed, object: nil) }
+        return .result()
+    }
+}
+
+/// A tick tapped on a widget, by the task's title, which is all the page shows.
+struct TickThing: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Tick a task"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Task") var name: String
+
+    init() {}
+    init(name: String) { self.name = name }
+
+    func perform() async throws -> some IntentResult {
+        // Off the list first, so a second tap cannot complete a second task.
+        guard DaySummary.tick(name) else { return .result() }
+        WidgetCenter.shared.reloadAllTimelines()
+        await Commands.issue(.markDone, payload: .markDone(title: name))
         return .result()
     }
 }

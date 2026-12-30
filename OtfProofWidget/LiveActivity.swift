@@ -1,5 +1,6 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 import ActivityKit
 
 func otfClock(_ seconds: TimeInterval) -> String {
@@ -20,46 +21,87 @@ struct TimerText: View {
     }
 }
 
+extension TimerAttrs.ContentState {
+    var resting: Bool { restEndsAt.map { $0 > Date() } ?? false }
+    var colour: Color { Theme.area(resting ? "phy" : area.isEmpty ? "none" : area) }
+}
+
+struct CardButton<I: LiveActivityIntent>: View {
+    let intent: I
+    var symbol = ""
+    var word = ""
+    let label: String
+    let colour: Color
+
+    var body: some View {
+        Button(intent: intent) {
+            Group {
+                if word.isEmpty { Image(systemName: symbol) } else { Text(word) }
+            }
+            .font(.system(size: 18, weight: .heavy, design: .rounded))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(colour)
+            .frame(width: 50, height: 44)
+            .background(colour.opacity(0.2), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
 struct TimerButtons: View {
     let state: TimerAttrs.ContentState
     var restOnly = false
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
             if state.restEndsAt != nil {
-                Button(intent: RestMinus15()) { Image(systemName: "minus.circle.fill") }.accessibilityLabel("Take 15 seconds off")
-                Button(intent: RestPlus15()) { Image(systemName: "plus.circle.fill") }.accessibilityLabel("Add 15 seconds")
-            }
-            if restOnly {
-                EmptyView()
-            } else if state.paused {
-                Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill") }.accessibilityLabel("Resume")
-            } else {
-                Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill") }.accessibilityLabel("Pause")
+                CardButton(intent: RestMinus15(), word: "-15", label: "Take 15 seconds off", colour: state.colour)
+                CardButton(intent: RestPlus15(), word: "+15", label: "Add 15 seconds", colour: state.colour)
             }
             if !restOnly {
-                Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill") }.accessibilityLabel("Stop")
+                if state.paused {
+                    CardButton(intent: ResumeTimer(), symbol: "play.fill", label: "Resume", colour: state.colour)
+                } else {
+                    CardButton(intent: PauseTimer(), symbol: "pause.fill", label: "Pause", colour: state.colour)
+                }
+                CardButton(intent: StopTimer(), symbol: "stop.fill", label: "Stop", colour: state.colour)
             }
         }
-        .font(.title2)
     }
 }
 
 struct LiveActivityView: View {
     let context: ActivityViewContext<TimerAttrs>
     var body: some View {
+        let rest = context.attributes.taskName == LiveTimer.restName
+        let colour = rest ? Theme.area("phy") : context.state.colour
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(context.attributes.taskName).font(.caption).bold().lineLimit(1)
-                if context.attributes.taskName == LiveTimer.restName && context.isStale {
-                    Text("Over").font(.title3).bold()
-                } else {
-                    TimerText(state: context.state).font(.title3).monospacedDigit().bold()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Circle().fill(colour).frame(width: 9, height: 9)
+                    Text(context.attributes.taskName)
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
+                Group {
+                    if rest && context.isStale {
+                        Text("Over")
+                    } else {
+                        TimerText(state: context.state)
+                    }
+                }
+                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
             }
-            Spacer()
-            TimerButtons(state: context.state, restOnly: context.attributes.taskName == LiveTimer.restName)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            TimerButtons(state: context.state, restOnly: rest)
         }
-        .padding(.horizontal, 6)
+        .foregroundStyle(Theme.text)
+        .padding(14)
     }
 }
 
@@ -67,28 +109,43 @@ struct OtfLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimerAttrs.self) { context in
             LiveActivityView(context: context)
-                .foregroundStyle(.white)
-                .padding(12)
-                .background(Color.black.opacity(0.9))
+                .activityBackgroundTint(Theme.background)
+                .activitySystemActionForegroundColor(Theme.text)
         } dynamicIsland: { context in
-            DynamicIsland {
+            let rest = context.attributes.taskName == LiveTimer.restName
+            let colour = rest ? Theme.area("phy") : context.state.colour
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.taskName).font(.caption).lineLimit(1).padding(.leading, 8)
+                    HStack(spacing: 6) {
+                        Circle().fill(colour).frame(width: 9, height: 9)
+                        Text(context.attributes.taskName).font(.system(size: 14, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7)
+                    }
+                    .padding(.leading, 8)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    TimerText(state: context.state).font(.caption).monospacedDigit()
-                        .multilineTextAlignment(.trailing).padding(.trailing, 8)
+                    TimerText(state: context.state)
+                        .font(.system(size: 28, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(colour)
+                        .multilineTextAlignment(.trailing)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .padding(.trailing, 8)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    TimerButtons(state: context.state, restOnly: context.attributes.taskName == LiveTimer.restName)
+                    TimerButtons(state: context.state, restOnly: rest)
                 }
             } compactLeading: {
-                Text("OTF").font(.caption2)
+                Circle().stroke(colour, lineWidth: 3).frame(width: 14, height: 14).padding(.leading, 4)
             } compactTrailing: {
-                TimerText(state: context.state).font(.caption2).monospacedDigit()
-                    .multilineTextAlignment(.trailing).frame(maxWidth: 52)
+                TimerText(state: context.state)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(colour)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 52)
             } minimal: {
-                Image(systemName: context.state.paused ? "pause" : "timer")
+                Image(systemName: context.state.paused ? "pause.fill" : "timer").foregroundStyle(colour)
             }
         }
     }

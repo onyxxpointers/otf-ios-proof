@@ -38,17 +38,110 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "otfNative")
         addUserScripts(cfg.userContentController)
-        let w = WKWebView(frame: .zero, configuration: cfg)
+        // A real size from the start: a page first laid out at nothing can stay unpainted.
+        let w = WKWebView(frame: UIScreen.main.bounds, configuration: cfg)
         w.navigationDelegate = self
+        // Never the web view's own white or black while there is nothing to show.
+        w.isOpaque = false
+        w.backgroundColor = UIColor(named: "LaunchBackground")
+        w.scrollView.backgroundColor = UIColor(named: "LaunchBackground")
         web = w
-        w.load(URLRequest(url: Bridge.startURL))
+        load()
         return w
+    }
+
+    // MARK: the first paint
+
+    private var triedCache = false
+    private var attempt = 0
+
+    private func load(cacheOnly: Bool = false) {
+        if PageLoad.shared.phase == .failed { PageLoad.shared.phase = .loading }
+        var request = URLRequest(url: Bridge.startURL, timeoutInterval: 20)
+        if cacheOnly { request.cachePolicy = .returnCacheDataDontLoad }
+        web?.load(request)
+        attempt += 1
+        let mine = attempt
+        Task {
+            try? await Task.sleep(for: .seconds(25))
+            if mine == attempt, PageLoad.shared.phase == .loading { PageLoad.shared.phase = .failed }
+        }
+    }
+
+    func retry() {
+        triedCache = false
+        load()
+    }
+
+    /// No network: the kept copy is tried once, then the plain screen with "Try again".
+    private func failedToLoad(_ error: Error) {
+        guard (error as NSError).code != NSURLErrorCancelled else { return }
+        Bridge.log.notice("page did not load: \((error as NSError).code)")
+        if !triedCache {
+            triedCache = true
+            load(cacheOnly: true)
+        } else {
+            loaded = false
+            PageLoad.shared.phase = .failed
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failedToLoad(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failedToLoad(error)
+    }
+
+    private func reveal(_ why: String) {
+        guard PageLoad.shared.phase != .shown else { return }
+        Bridge.log.notice("page shown: \(why, privacy: .public)")
+        PageLoad.shared.phase = .shown
+    }
+
+    /// For a page that never says it has drawn: shown only if there is something on it.
+    private func revealIfDrawn(after seconds: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard PageLoad.shared.phase == .loading else { return }
+            evaluate("((document.getElementById('root') || document.body || {}).childElementCount || 0) > 0") { [weak self] value in
+                if value as? Bool == true { self?.reveal("has content") }
+            }
+        }
+    }
+
+    private static let log = Logger(subsystem: "app.otf.proof", category: "page")
+
+    /// Says so two frames after the page first has something of a real height.
+    private var paintScript: String {
+        """
+        if (\(originTest)) (function () {
+          var tries = 0;
+          (function look() {
+            var root = document.getElementById('root') || document.body;
+            if (root && root.childElementCount && root.getBoundingClientRect().height > 0) {
+              requestAnimationFrame(function () { requestAnimationFrame(function () {
+                window.webkit.messageHandlers.otfNative.postMessage({ cmd: 'painted', h: window.innerHeight, n: document.getElementsByTagName('*').length });
+              }); });
+            } else if (tries++ < 200) setTimeout(look, 100);
+          })();
+        })();
+        """
+    }
+
+    /// The day as Today shows it, for the widgets: the ring's own words, and the next things
+    /// still open. Nothing is sent while Today is not on screen or is filtered to one area.
+    private var dayScript: String {
+        "if (\(originTest)) " + DayReader.script
     }
 
     private func addUserScripts(_ controller: WKUserContentController) {
         controller.addUserScript(WKUserScript(source: infoScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: timerWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: payWatchScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: paintScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: dayScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
     }
 
     /// JavaScript only ever runs in the dashboard's own page.
@@ -152,6 +245,13 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         case .running: "running"
         }
         LiveTimer.log.notice("page timer \(said, privacy: .public), here running=\(timer.running) paused=\(timer.paused)")
+        if case .running(let timer) = page {
+            let area = AreaKey.of(timer.area)
+            if area != WidgetState.str("timerArea") {
+                WidgetState.set("timerArea", area)
+                await LiveTimer.refresh()
+            }
+        }
         switch TimerReconcile.action(page: page, running: timer.running, startedAt: timer.startedAt, hasCard: hasCard) {
         case .keep: break
         case .end:
@@ -168,7 +268,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func activated() {
         // A load that failed (no network) is tried again, or what waits for the page never gets there.
-        if let web, !loaded, !web.isLoading { web.load(URLRequest(url: Bridge.startURL)) }
+        if let web, !loaded, !web.isLoading { retry() }
         grabCode()
         openPending()
         Task {
@@ -183,6 +283,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
         // Without this a session stopped elsewhere stayed until the page's two-minute timer.
         evaluate("window.dispatchEvent(new Event('focus'))")
         reconcileTimer()
+        deliverRestAdjust()
     }
 
     /// Once, and only when nothing else is on screen.
@@ -204,6 +305,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        revealIfDrawn(after: 4)
         payments.pageReloaded()
         grabCode()
         openPending()
@@ -215,11 +317,33 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         loaded = false
+        PageLoad.shared.phase = .loading
         payments.pageReloaded()
         webView.reload()
     }
 
+    /// A rest moved on the card is told to the page, which reads this key for its own +15.
+    private func deliverRestAdjust() {
+        let delta = WidgetState.num("restAdj")
+        guard delta != 0 else { return }
+        if let end = SharedStore.restEndsAt(), end > Date() { RestAlert.schedule(end: end) }
+        guard loaded else { return }
+        WidgetState.set("restAdj", nil)
+        evaluate("""
+        (function (d) {
+          var s = JSON.parse(localStorage.getItem('otfSess') || 'null');
+          if (!s || !s.restEnd) return false;
+          var a = JSON.parse(localStorage.getItem('otfRestAdj') || 'null');
+          localStorage.setItem('otfRestAdj', JSON.stringify({ t: Date.now(), d: (a ? a.d : 0) + d }));
+          return true;
+        })(\(Int(delta)))
+        """) { value in
+            if value == nil { WidgetState.set("restAdj", WidgetState.num("restAdj") + delta) }
+        }
+    }
+
     private func commandsChanged() {
+        deliverRestAdjust()
         openPending()
         evaluate("window.otfNativeCmds && window.otfNativeCmds()")
     }
@@ -285,7 +409,20 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     func userContentController(_ uc: WKUserContentController, didReceive m: WKScriptMessage) {
         let origin = m.frameInfo.securityOrigin
         guard policy.allowsMessage(isMainFrame: m.frameInfo.isMainFrame, scheme: origin.protocol, host: origin.host, port: origin.port),
-              let dict = m.body as? [String: Any], let cmd = PageCommand(message: dict) else { return }
+              let dict = m.body as? [String: Any] else { return }
+        // These two come from the app's own scripts in the page, not from the page.
+        if dict["cmd"] as? String == "painted" {
+            Bridge.log.notice("painted: height \((dict["h"] as? Int) ?? -1), elements \((dict["n"] as? Int) ?? -1)")
+            return reveal("painted")
+        }
+        if dict["cmd"] as? String == "day" {
+            if let day = DaySummary(message: dict), day.save() {
+                Bridge.log.notice("day from page: \(day.done) of \(day.total), \(day.next.count) next")
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            return
+        }
+        guard let cmd = PageCommand(message: dict) else { return }
         loaded = true
         switch cmd {
         case .timerState:
@@ -316,6 +453,7 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
             WidgetState.set("lastMoney", (dict["line"] as? String) ?? "")
             WidgetCenter.shared.reloadAllTimelines()
         case .restStart:
+            WidgetState.set("restAdj", nil)
             let end = Date().addingTimeInterval((dict["secs"] as? Double) ?? 90)
             inOrder {
                 await LiveTimer.setRest(end)
@@ -384,6 +522,11 @@ final class Bridge: NSObject, WKScriptMessageHandler, WKNavigationDelegate, UNUs
     }
 
     /// A task switch sends stop then start back to back; they must not overlap.
+    #if targetEnvironment(simulator)
+    /// For the screenshot tests: reads the page itself.
+    func probe(_ js: String, _ result: @escaping @MainActor (Any?) -> Void) { evaluate(js, result) }
+    #endif
+
     private func inOrder(_ work: @escaping @Sendable () async -> Void) {
         let previous = timerWork
         timerWork = Task {

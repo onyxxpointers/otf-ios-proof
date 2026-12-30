@@ -12,10 +12,16 @@ struct OtfProofApp: App {
     @UIApplicationDelegateAdaptor(AppDel.self) var del
     @Environment(\.scenePhase) private var phase
     @StateObject private var icons = IconSheet.shared
+    @StateObject private var page = PageLoad.shared
 
     var body: some Scene {
         WindowGroup {
             WebHold().ignoresSafeArea()
+                .overlay {
+                    if page.phase != .shown {
+                        StartScreen(failed: page.phase == .failed) { Bridge.shared.retry() }
+                    }
+                }
                 .sheet(isPresented: $icons.shown, onDismiss: { Bridge.shared.unlockIfLocked() }) { IconPicker(redraw: icons.redraw) }
                 .onOpenURL { url in
                     guard PayLink.matches(url) else { return RenewalCenter.handle(url) }

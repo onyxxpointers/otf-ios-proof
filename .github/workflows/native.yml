@@ -196,6 +196,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           PROOF_UDID="$UDID" PROOF_SHOTS="$PWD/results/shots" nohup python3 -I ci/proof/server.py "$PWD/site" > results/server.log 2>&1 &
           curl -fsS --retry 90 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8787/state
+          python3 -I ci/proof/launch.py "$UDID" build/Build/Products/Debug-iphonesimulator/OtfProof.app results/shots || echo "LAUNCH PICTURES FAILED"
           xcodebuild test -project OtfProof.xcodeproj -scheme OtfShots -destination "id=$UDID" \
             -derivedDataPath build -resultBundlePath shots.xcresult -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > results/xcodebuild.log 2>&1 || true

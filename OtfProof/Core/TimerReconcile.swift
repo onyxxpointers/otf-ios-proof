@@ -6,6 +6,7 @@ struct PageTimer: Equatable {
     var pausedAt: Date?
     var pausedTotal: TimeInterval
     var title: String
+    var area = ""
 }
 
 enum PageTimerState: Equatable {
@@ -21,7 +22,7 @@ enum PageTimerState: Equatable {
       if (!t || !t.startedAt) return 'none';
       var p = JSON.parse(localStorage.getItem('planner') || 'null');
       var task = p && (p.tasks || []).filter(function (x) { return x.id === t.taskId; })[0];
-      return JSON.stringify({ startedAt: t.startedAt, pausedAt: t.pausedAt || 0, pausedTotal: t.pausedTotal || 0, title: task ? task.title : (t.title || '') });
+      return JSON.stringify({ startedAt: t.startedAt, pausedAt: t.pausedAt || 0, pausedTotal: t.pausedTotal || 0, title: task ? task.title : (t.title || ''), area: (task && task.pillar) || '' });
     })()
     """
 
@@ -35,7 +36,8 @@ enum PageTimerState: Equatable {
         self = .running(PageTimer(startedAt: Date(timeIntervalSince1970: started / 1000),
                                   pausedAt: paused > 0 ? Date(timeIntervalSince1970: paused / 1000) : nil,
                                   pausedTotal: ((o["pausedTotal"] as? NSNumber)?.doubleValue ?? 0) / 1000,
-                                  title: title.isEmpty ? "activity" : title))
+                                  title: title.isEmpty ? "activity" : title,
+                                  area: o["area"] as? String ?? ""))
     }
 }
 

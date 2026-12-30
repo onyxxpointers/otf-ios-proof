@@ -16,6 +16,7 @@ targets:
       - path: Shared
         excludes: ["Signing/RenewalCardWidget.swift"]
       - path: OtfProofWidget/Shared.swift
+      - path: OtfProofWidget/Day.swift
     info:
       path: OtfProof/Info.plist
       properties:
@@ -25,7 +26,9 @@ targets:
             UIApplicationShortcutItemTitle: Change app icon
             UIApplicationShortcutItemIconSymbolName: square.grid.2x2
         NSSupportsLiveActivities: YES
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
         CFBundleURLTypes:
           - CFBundleURLName: app.otf.proof
             CFBundleURLSchemes: [otfrenew, otfproof]
@@ -61,6 +64,7 @@ targets:
       - path: Shared/Signing/RenewalActivity.swift
       - path: Shared/Signing/RenewalCardWidget.swift
       - path: OtfProofWidget/Shared.swift
+      - path: OtfProofWidget/Day.swift
       - path: OtfProofWidget/LiveActivity.swift
       - path: OtfProofWidget/ControlsWidget.swift
     settings:

@@ -72,7 +72,7 @@ final class Shots: XCTestCase {
     private func launch(_ extra: [String: String] = [:]) {
         app = XCUIApplication()
         app.launchEnvironment = ["OTF_WEB_URL": server + "/", "OTF_SYNC_URL": server, "OTF_SKIP_HEALTH": "1",
-                                 "OTF_TEST_FULL_NOTIFICATIONS": "1"].merging(extra) { _, new in new }
+                                 "OTF_TEST_FULL_NOTIFICATIONS": "1", "OTF_TEST_PAGE_PROBE": "1"].merging(extra) { _, new in new }
         app.launch()
         allow()
     }
@@ -119,6 +119,43 @@ final class Shots: XCTestCase {
             if app.buttons["Not Now"].exists { app.buttons["Not Now"].tap() }
         }
         _ = find(signedIn, "signed-in", 40)
+    }
+
+    /// What the page itself holds, read by the app once a second while it is in front.
+    private func page() -> [String: Any] { post("/_pageget", [:]) }
+
+    private func waitForPage(_ what: String, _ seconds: Int = 40, _ ok: ([String: Any]) -> Bool) -> Bool {
+        var last: [String: Any] = [:]
+        for _ in 0..<seconds {
+            last = page()
+            if ok(last) {
+                print("PAGE \(what): \(last)")
+                return true
+            }
+            pause(1)
+        }
+        print("PAGE NOT \(what): \(last)")
+        return false
+    }
+
+    /// iOS asks once, under the first card, and takes no tap on it before the answer.
+    private func allowCard() {
+        for label in ["Always Allow", "Allow"] where tapIfThere(springboard, label, 3) {
+            print("CARD answered \(label)")
+            pause(1)
+            return
+        }
+    }
+
+    private func openIsland() {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        pause(2)
+    }
+
+    private func islandTap(_ label: String, _ x: CGFloat) {
+        if tapIfThere(springboard, label, 3) { return }
+        print("ISLAND by place: \(label)")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.092)).tap()
     }
 
     private func home() {
@@ -291,29 +328,41 @@ final class Shots: XCTestCase {
         home()
         pause(2)
         simShot("40-island-timer")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
-        pause(2)
+        openIsland()
         simShot("41-island-timer-open")
+        islandTap("Pause", 0.425)
+        pause(3)
+        simShot("41b-island-after-pause")
+        home()
+        app.activate()
+        unlock()
+        let islandPaused = waitForPage("paused from the island") { $0["paused"] as? Bool == true }
+        shot("41c-page-paused-from-island")
         home()
         lock()
-        _ = tapIfThere(springboard, "Allow")
+        allowCard()
         pause(2)
-        shot("42-lock-screen-timer")
+        shot("42-lock-screen-timer-paused")
         post("/_face", [:])
         pause(2)
-        if !tapIfThere(springboard, "Pause", 8) {
+        if !tapIfThere(springboard, "Resume", 8) {
             dump("lock-timer", springboard)
-            XCTFail("no Pause button on the Lock Screen")
+            XCTFail("no Resume button on the Lock Screen")
         }
-        let paused = springboard.buttons["Resume"].firstMatch.waitForExistence(timeout: 20)
+        let resumed = springboard.buttons["Pause"].firstMatch.waitForExistence(timeout: 20)
         pause(3)
-        shot("43-lock-screen-timer-paused")
-        if !paused { dump("lock-timer-after-pause", springboard) }
+        shot("43-lock-screen-timer-resumed")
         if !tapIfThere(springboard, "Stop", 5) { _ = tapIfThere(springboard, "Stop and log", 3) }
         pause(3)
         shot("44-lock-screen-timer-stopped")
         unlockDevice()
-        XCTAssertTrue(paused, "the card did not show the pause")
+        app.activate()
+        unlock()
+        let stopped = waitForPage("stopped from the Lock Screen") { $0["timer"] as? Bool == false }
+        shot("44b-page-after-stop")
+        XCTAssertTrue(islandPaused, "the page did not show the pause made in the island")
+        XCTAssertTrue(resumed, "the card did not show the resume")
+        XCTAssertTrue(stopped, "the page's timer still runs after Stop on the Lock Screen")
     }
 
     func test08RestLiveActivity() {
@@ -323,30 +372,40 @@ final class Shots: XCTestCase {
         tapWeb("Workout")
         tapWeb("Start Full body A")
         find(app.webViews.switches["Tick set 1 of Squat (Barbell)"].firstMatch, "tick-set").tap()
-        pause(3)
+        XCTAssertTrue(waitForPage("resting", 20) { ($0["restEnd"] as? Double ?? 0) > 0 }, "no rest started")
+        let first = page()["restEnd"] as? Double ?? 0
+        pause(2)
+        shot("45a-page-rest-before")
         home()
         pause(1)
         simShot("45-island-rest")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
-        pause(2)
+        openIsland()
         simShot("46-island-rest-open")
+        islandTap("Add 15 seconds", 0.575)
+        pause(2)
+        simShot("46b-island-rest-plus-15")
         home()
         lock()
-        _ = tapIfThere(springboard, "Allow")
-        pause(1)
-        shot("47-lock-screen-rest")
+        allowCard()
         post("/_face", [:])
         pause(2)
+        shot("47-lock-screen-rest")
         let plus = springboard.buttons["Add 15 seconds"].firstMatch
         if plus.waitForExistence(timeout: 8) {
             plus.tap()
-            pause(2)
+            pause(1)
             shot("48-lock-screen-rest-plus-15")
         } else {
             dump("lock-rest", springboard)
             XCTFail("no Add 15 seconds button on the Lock Screen")
         }
         unlockDevice()
+        app.activate()
+        unlock()
+        // Both taps: the rest in the page ends 30 seconds later than it did.
+        let moved = waitForPage("rest 30 s later") { abs(($0["restEnd"] as? Double ?? 0) - first - 30000) < 1500 }
+        shot("49-page-rest-after-plus-30")
+        XCTAssertTrue(moved, "the rest in the page did not move by 30 seconds")
     }
 
     func test09SilentReminder() {
@@ -367,19 +426,24 @@ final class Shots: XCTestCase {
         XCTAssertTrue(arrived, "no reminder arrived")
     }
 
-    func test10HomeScreenWidgets() {
-        launch()
+    /// Shown by the widgets until the page sends its own day.
+    private let seededDay = #"{"done":1,"total":5,"areas":[{"k":"fin","d":0,"t":1},{"k":"soc","d":0,"t":1},{"k":"phy","d":0,"t":2},{"k":"men","d":1,"t":1}],"next":[{"title":"Send the invoice to Nordwind","k":"fin","h":""},{"title":"Book physio","k":"phy","h":""},{"title":"Stretch","k":"phy","h":""}]}"#
+
+    private func editHome() {
         home()
         home()
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72)).press(forDuration: 2)
         pause(1)
         find(springboard.buttons["Edit"].firstMatch, "edit-home", 10, in: springboard).tap()
+    }
+
+    private func addWidget(_ page: Int) {
+        editHome()
         find(springboard.buttons["Add Widget"].firstMatch, "add-widget", 10, in: springboard).tap()
         let search = find(springboard.searchFields.firstMatch, "widget-search", 20, in: springboard)
         search.tap()
         search.typeText("OTF")
         pause(2)
-        shot("60-widget-search")
         let result = springboard.cells.matching(NSPredicate(format: "label CONTAINS 'OTF'")).firstMatch
         if result.waitForExistence(timeout: 10) {
             result.tap()
@@ -387,20 +451,73 @@ final class Shots: XCTestCase {
             find(springboard.staticTexts["OTF"].firstMatch, "widget-result", 5, in: springboard).tap()
         }
         pause(2)
-        shot("61-widget-gallery")
-        for index in 1...3 {
-            let add = springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch
-            if add.waitForExistence(timeout: 10) { add.tap() }
-            pause(2)
-            if index == 1 { break }
+        for _ in 0..<page {
+            springboard.swipeLeft()
+            pause(1)
         }
+        shot("61-widget-gallery-\(page + 1)")
+        find(springboard.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).firstMatch,
+             "add-this-widget", 10, in: springboard).tap()
+        pause(2)
         _ = tapIfThere(springboard, "Done", 8)
+        pause(3)
+    }
+
+    func test10HomeScreenWidgets() {
+        launch(["OTF_SEED_DAY": seededDay])
+        unlock()
         pause(5)
-        shot("62-home-widgets")
+        let water = page()["water"] as? Int ?? -1
+        addWidget(0)
+        addWidget(1)
+        pause(4)
+        XCUIDevice.shared.appearance = .dark
+        pause(4)
+        shot("62-home-widgets-dark")
+        XCUIDevice.shared.appearance = .light
+        pause(4)
+        shot("62-home-widgets-light")
+        for look in ["Tinted", "Clear"] {
+            editHome()
+            if tapIfThere(springboard, "Customize", 8) {
+                pause(1)
+                if !tapIfThere(springboard, look, 5) { dump("customise-\(look)", springboard) }
+                pause(3)
+                springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+                pause(2)
+            } else {
+                dump("edit-menu", springboard)
+            }
+            home()
+            pause(3)
+            shot("62-home-widgets-\(look.lowercased())")
+        }
+        editHome()
+        if tapIfThere(springboard, "Customize", 8) {
+            pause(1)
+            _ = tapIfThere(springboard, "Default", 5) || tapIfThere(springboard, "Automatic", 2)
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        }
+        home()
+        pause(2)
+        if !tapIfThere(springboard, "Log a glass", 8) { dump("widgets", springboard) }
+        pause(4)
+        _ = tapIfThere(springboard, "Done: Send the invoice to Nordwind", 8)
+        pause(5)
+        shot("62b-home-widgets-after-two-taps")
+        app.activate()
+        unlock()
+        let watered = waitForPage("water from the widget") { $0["water"] as? Int == water + 250 }
+        let ticked = waitForPage("tick from the widget") { ($0["done"] as? [String] ?? []).contains("Send the invoice to Nordwind") }
+        shot("62c-page-after-widget-taps")
+        XCTAssertTrue(watered, "the water button did not reach the page")
+        XCTAssertTrue(ticked, "the tick did not reach the page")
     }
 
     func test11LockScreenWidget() {
-        launch()
+        launch(["OTF_SEED_DAY": seededDay])
+        unlock()
+        pause(3)
         home()
         lock()
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 2.5)
@@ -410,12 +527,10 @@ final class Shots: XCTestCase {
         pause(3)
         if springboard.buttons["Lock Screen"].exists { springboard.buttons["Lock Screen"].tap() }
         pause(2)
-        dump("lock-editor", springboard)
         shot("64-lock-editor")
         // "ADD WIDGETS" is drawn but not offered to tests, so by place.
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.79)).tap()
         pause(3)
-        shot("65-lock-widget-list")
         let entry = springboard.descendants(matching: .any).matching(NSPredicate(format: "label == 'OTF'")).firstMatch
         for _ in 0..<6 where !(entry.exists && entry.isHittable) {
             springboard.swipeUp()
@@ -423,22 +538,35 @@ final class Shots: XCTestCase {
         }
         find(entry, "lock-widget-otf", 5, in: springboard).tap()
         pause(3)
-        dump("lock-widget-choices", springboard)
         shot("66-lock-widget-choices")
+        // The round one, then the wide one on the next page.
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
         pause(3)
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.49)).tap()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.75))
+            .press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.75)))
         pause(2)
-        shot("66b-lock-widget-placed")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        pause(2)
-        _ = tapIfThere(springboard, "Done", 5)
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
         pause(3)
+        shot("66b-lock-widgets-placed")
+        dump("lock-widgets-placed", springboard)
+        if !tapIfThere(springboard, "close", 2) && !tapIfThere(springboard, "Close", 2) {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.49)).tap()
+        }
+        pause(3)
+        shot("66c-lock-sheet-closed")
+        dump("lock-sheet-closed", springboard)
+        if !tapIfThere(springboard, "Done", 5) {
+            springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.065)).tap()
+        }
+        pause(4)
+        shot("66d-lock-after-done")
+        dump("lock-after-done", springboard)
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
         pause(3)
+        unlockDevice()
         lock()
         pause(2)
-        shot("67-lock-screen-widget")
+        shot("67-lock-screen-widgets")
     }
 
     /// The only thing said about renewing: one line, on the last day.
@@ -452,5 +580,23 @@ final class Shots: XCTestCase {
         find(row, "iphone-row").tap()
         pause(2)
         shot("71-settings-renewal-last-day")
+    }
+
+    /// No page at all: the plain screen, and its button brings the page back.
+    func test13NoNetworkAndTryAgain() {
+        post("/_down", ["on": true])
+        launch()
+        let again = app.buttons["Try again"]
+        let shown = again.waitForExistence(timeout: 60)
+        pause(1)
+        shot("75-no-network-try-again")
+        post("/_down", ["on": false])
+        XCTAssertTrue(shown, "no Try again button")
+        again.tap()
+        let back = app.webViews.buttons["Unlock with Face ID"].waitForExistence(timeout: 40)
+            || signedIn.exists || app.webViews.secureTextFields.firstMatch.exists
+        pause(3)
+        shot("76-back-after-try-again")
+        XCTAssertTrue(back, "the page did not come back")
     }
 }

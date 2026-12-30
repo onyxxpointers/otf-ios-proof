@@ -14,7 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-SITE = "https://otf-9q0.pages.dev"
+SITE = os.environ.get("PROOF_SITE", "https://otf-9q0.pages.dev")
 LIVE_API = "https://otf-sync.clipping-onyxpointmanagement-net.workers.dev"
 LOCAL = "http://127.0.0.1:8787"
 
@@ -79,12 +79,13 @@ def seed():
                     history={today: count} if count else {}, **more)
 
     tasks = [
-        counter("seed-steps", "Steps", 8000, 0),
-        counter("seed-water", "Water (glasses)", 8, 750, waterUnit="ml"),
-        task("t1", "Send the invoice to Nordwind", priority="mit", column="mit"),
-        task("t2", "Book physio", priority="high"),
-        task("h1", "Stretch", repeat="daily", streak=9, lastDone=day(-1)),
-        task("t3", "Buy boot laces"),
+        counter("seed-steps", "Steps", 8000, 0, pillar="Physical"),
+        counter("seed-water", "Water (glasses)", 8, 750, waterUnit="ml", pillar="Physical"),
+        task("t1", "Send the invoice to Nordwind", priority="mit", column="mit", pillar="Finance"),
+        task("t2", "Book physio", priority="high", pillar="Physical"),
+        task("h1", "Stretch", repeat="daily", streak=9, lastDone=day(-1), pillar="Physical"),
+        task("h2", "Meditate 10 min", repeat="daily", streak=4, lastDone=day(), history={day(): 1}, done=True, pillar="Mental"),
+        task("t3", "Ring mum", pillar="Social"),
     ]
     events = [
         {"id": "e1", "title": "Football training", "date": soon.strftime("%Y-%m-%d"), "time": soon.strftime("%H:%M"), "remind": 0},
@@ -159,6 +160,12 @@ class Handler(BaseHTTPRequestHandler):
                 return {"ok": True}
             with open(os.path.join(folder, name + ".png"), "wb") as f:
                 f.write(base64.b64decode(body.get("png", "")))
+        elif path == "/_down":
+            STATE["down"] = bool(body.get("on"))
+        elif path == "/_page":
+            STATE["page"] = body
+        elif path == "/_pageget":
+            return STATE.get("page", {})
         elif path == "/_event":
             soon = datetime.now() + timedelta(minutes=int(body.get("minutes", 2)))
             self.wrap()["snapshot"]["planner"]["events"].append(
@@ -170,6 +177,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path, _, query = self.path.partition("?")
+        if STATE.get("down"):
+            # As with no network: the connection ends with no answer.
+            self.close_connection = True
+            return
         if path == "/state":
             return self.reply(200, self.wrap())
         if path == "/rev":

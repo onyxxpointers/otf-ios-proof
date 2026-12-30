@@ -1,122 +1,229 @@
 import WidgetKit
 import SwiftUI
-import ActivityKit
+import AppIntents
 
-struct ControlsEntry: TimelineEntry {
+struct DayEntry: TimelineEntry {
     let date: Date
+    let day: DaySummary?
 }
 
-struct ControlsProvider: TimelineProvider {
-    func placeholder(in context: Context) -> ControlsEntry { ControlsEntry(date: Date()) }
-    func getSnapshot(in context: Context, completion: @escaping (ControlsEntry) -> Void) { completion(ControlsEntry(date: Date())) }
-    func getTimeline(in context: Context, completion: @escaping (Timeline<ControlsEntry>) -> Void) {
-        // State changes reload the timeline explicitly; the only timed change is the rest ending.
-        var entries = [ControlsEntry(date: Date())]
-        if let rest = SharedStore.restEndsAt(), rest > Date() { entries.append(ControlsEntry(date: rest)) }
-        completion(Timeline(entries: entries, policy: .after(Date().addingTimeInterval(1800))))
+struct DayProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DayEntry { DayEntry(date: Date(), day: nil) }
+    func getSnapshot(in context: Context, completion: @escaping (DayEntry) -> Void) {
+        completion(DayEntry(date: Date(), day: DaySummary.load()))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DayEntry>) -> Void) {
+        // The app reloads this whenever the day changes; at midnight yesterday's ring goes.
+        let now = Date()
+        var entries = [DayEntry(date: now, day: DaySummary.load())]
+        if let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0), matchingPolicy: .nextTime) {
+            entries.append(DayEntry(date: midnight, day: nil))
+        }
+        completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(1800))))
     }
 }
 
-/// The Lock Screen has room for two short rows.
-struct LockControlsView: View {
+/// One arc for each area, as long as its share of the day, filling as it gets done.
+struct DayRing: View {
+    let day: DaySummary?
+    let line: CGFloat
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Text("Water \(Int(WidgetState.num("waterMl"))) ml").font(.caption).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                Button(intent: LogGlass()) { Image(systemName: "drop.circle.fill").font(.body) }.accessibilityLabel("Log a glass")
-            }
-            if !WidgetState.str("topMit").isEmpty {
-                HStack(spacing: 6) {
-                    Text(WidgetState.str("topMit")).font(.caption).lineLimit(1)
-                    Spacer(minLength: 0)
-                    Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.body) }.accessibilityLabel("Mark done")
+        GeometryReader { g in
+            let side = min(g.size.width, g.size.height)
+            let areas = day?.areas.filter { $0.t > 0 } ?? []
+            let total = max(1, areas.reduce(0) { $0 + $1.t })
+            let gap = areas.count > 1 ? (line + 3) / (.pi * (side - line)) : 0
+            ZStack {
+                if areas.isEmpty {
+                    Circle().stroke(Theme.area("none").opacity(0.28), lineWidth: line)
+                }
+                ForEach(Array(areas.enumerated()), id: \.offset) { i, a in
+                    let start = CGFloat(areas.prefix(i).reduce(0) { $0 + $1.t }) / CGFloat(total) + gap / 2
+                    let length = max(0.001, CGFloat(a.t) / CGFloat(total) - gap)
+                    arc(start, length).stroke(Theme.area(a.k).opacity(0.28), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    if a.d > 0 {
+                        arc(start, length * CGFloat(a.d) / CGFloat(a.t))
+                            .stroke(Theme.area(a.k), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                            .widgetAccentable()
+                    }
                 }
             }
+            .rotationEffect(.degrees(-90))
+            .padding(line / 2)
+            .frame(width: side, height: side)
+            .position(x: g.size.width / 2, y: g.size.height / 2)
         }
-        .buttonStyle(.plain)
-        .containerBackground(for: .widget) { Color.clear }
+    }
+
+    private func arc(_ from: CGFloat, _ length: CGFloat) -> some Shape {
+        Circle().trim(from: from, to: min(1, from + length))
     }
 }
 
-struct ControlsWidgetView: View {
-    let entry: ControlsEntry
+/// The ring with "2 of 9" inside.
+struct CountedRing: View {
+    let day: DaySummary?
+    var line: CGFloat = 11
+
+    var body: some View {
+        DayRing(day: day, line: line)
+            .overlay {
+                VStack(spacing: -2) {
+                    if let day, day.total > 0 {
+                        Text("\(day.done)").font(.system(size: 26, weight: .heavy, design: .rounded))
+                        Text("of \(day.total)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.quiet)
+                    } else {
+                        Text("OTF").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(line + 4)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(day.map { "\($0.done) of \($0.total) done" } ?? "OTF")
+    }
+}
+
+struct WaterButton: View {
+    var body: some View {
+        Button(intent: LogGlass()) {
+            HStack(spacing: 4) {
+                Image(systemName: "drop.fill")
+                Text("+250 ml")
+            }
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(Theme.water)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background(Theme.water.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Log a glass")
+    }
+}
+
+struct SmallDay: View {
+    let day: DaySummary?
+    var body: some View {
+        VStack(spacing: 8) {
+            CountedRing(day: day)
+            WaterButton()
+        }
+    }
+}
+
+struct MediumDay: View {
+    let day: DaySummary?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            CountedRing(day: day).aspectRatio(1, contentMode: .fit)
+            VStack(alignment: .leading, spacing: 4) {
+                if let day, !day.next.isEmpty {
+                    ForEach(day.next.prefix(3), id: \.title) { thing in row(thing) }
+                } else {
+                    Text(day == nil ? "Open OTF to see today" : day?.total == 0 ? "Nothing planned" : "All done")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.quiet)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    private func row(_ thing: DaySummary.Thing) -> some View {
+        Button(intent: TickThing(name: thing.title)) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(thing.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                    if !thing.h.isEmpty {
+                        Text(thing.h).font(.system(size: 11)).foregroundStyle(Theme.quiet)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "circle")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Theme.area(thing.k))
+                    .widgetAccentable()
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Done: \(thing.title)")
+    }
+}
+
+/// Lock Screen, round: the ring and the count.
+struct CircleDay: View {
+    let day: DaySummary?
+    var body: some View {
+        DayRing(day: day, line: 5)
+            .overlay {
+                Text(day.map { "\($0.done)/\($0.total)" } ?? "OTF")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .padding(9)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(day.map { "\($0.done) of \($0.total) done" } ?? "OTF")
+    }
+}
+
+/// Lock Screen, wide: what is next.
+struct NextUpRow: View {
+    let day: DaySummary?
+    var body: some View {
+        let thing = day?.next.first
+        VStack(alignment: .leading, spacing: 1) {
+            Text(thing.map { $0.h.isEmpty ? "Next up" : "Next up \u{B7} \($0.h)" } ?? "Today")
+                .font(.system(size: 13, weight: .semibold))
+                .widgetAccentable()
+            Text(thing?.title ?? (day == nil ? "Open OTF" : "Nothing left"))
+                .font(.system(size: 15, weight: .bold))
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+struct DayWidgetView: View {
+    let entry: DayEntry
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        if family == .accessoryRectangular { LockControlsView() } else { home }
-    }
-
-    @ViewBuilder private var home: some View {
-        let timer = SharedStore.timer()
-        VStack(alignment: .leading, spacing: 8) {
-            if family != .systemSmall || timer.running {
-                HStack {
-                    Text("OTF").font(.caption).bold()
-                    Spacer()
-                    if timer.paused {
-                        Text(otfClock(timer.elapsed(at: Date()))).font(.caption).monospacedDigit()
-                    } else if timer.running {
-                        Text(timer.effectiveStart, style: .timer).font(.caption).monospacedDigit()
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
+        switch family {
+        case .accessoryCircular:
+            CircleDay(day: entry.day).containerBackground(for: .widget) { Color.clear }
+        case .accessoryRectangular:
+            NextUpRow(day: entry.day).containerBackground(for: .widget) { Color.clear }
+        default:
+            Group {
+                if family == .systemSmall { SmallDay(day: entry.day) } else { MediumDay(day: entry.day) }
             }
-            if timer.running {
-                HStack(spacing: 8) {
-                    Text(SharedStore.taskName()).font(.caption2).lineLimit(1)
-                    Spacer()
-                    if timer.paused {
-                        Button(intent: ResumeTimer()) { Image(systemName: "play.circle.fill").font(.title3) }.accessibilityLabel("Resume")
-                    } else {
-                        Button(intent: PauseTimer()) { Image(systemName: "pause.circle.fill").font(.title3) }.accessibilityLabel("Pause")
-                    }
-                    Button(intent: StopTimer()) { Image(systemName: "stop.circle.fill").font(.title3) }.accessibilityLabel("Stop")
-                }
-            }
-            if let rest = SharedStore.restEndsAt(), rest > Date() {
-                HStack(spacing: 8) {
-                    Text("Rest").font(.caption2)
-                    Text(timerInterval: Date()...rest, countsDown: true).font(.caption).monospacedDigit().bold()
-                    Spacer()
-                    Button(intent: RestMinus15()) { Image(systemName: "minus.15.circle.fill").font(.title3) }.accessibilityLabel("Take 15 seconds off")
-                    Button(intent: RestPlus15()) { Image(systemName: "plus.15.circle.fill").font(.title3) }.accessibilityLabel("Add 15 seconds")
-                }
-            }
-            HStack(spacing: 8) {
-                Text("Water \(Int(WidgetState.num("waterMl"))) ml").font(.caption2)
-                Spacer()
-                Button(intent: LogGlass()) { Image(systemName: "drop.circle.fill").font(.title3) }.accessibilityLabel("Log a glass")
-            }
-            if !WidgetState.str("topMit").isEmpty {
-                HStack(spacing: 8) {
-                    Text(WidgetState.str("topMit")).font(.caption2).lineLimit(2)
-                    Spacer()
-                    Button(intent: MarkDone()) { Image(systemName: "checkmark.circle.fill").font(.title3) }.accessibilityLabel("Mark done")
-                }
-            }
-            if !WidgetState.str("lastMoney").isEmpty {
-                HStack(spacing: 8) {
-                    Text(WidgetState.str("lastMoney")).font(.caption2).lineLimit(1)
-                    Spacer()
-                    Button(intent: FileMoney()) { Image(systemName: "tray.and.arrow.down.fill").font(.caption) }.accessibilityLabel("Say why")
-                }
-            }
+            .foregroundStyle(Theme.text)
+            .containerBackground(for: .widget) { Theme.background }
         }
-        .foregroundStyle(.white)
-        .padding(10)
-        .containerBackground(for: .widget) { Color.black.opacity(0.9) }
     }
 }
 
 struct ControlsWidget: Widget {
     let kind = "OtfControls"
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: kind, provider: ControlsProvider()) { entry in
-            ControlsWidgetView(entry: entry)
+        StaticConfiguration(kind: kind, provider: DayProvider()) { entry in
+            DayWidgetView(entry: entry)
         }
-        .configurationDisplayName("OTF controls")
-        .description("Timer, rest, water, must-do and money, without opening the app.")
-        .supportedFamilies([.systemMedium, .systemSmall, .accessoryRectangular])
+        .configurationDisplayName("Your day")
+        .description("The day\u{2019}s ring, what is next, and water.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

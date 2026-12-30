@@ -44,6 +44,23 @@ enum SimulatorHooks {
                 _ = try? await intent.perform()
             }
         }
+        // Widgets have something to show before the page sends its own day.
+        if let text = env["OTF_SEED_DAY"], DaySummary.load() == nil,
+           let message = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] {
+            DaySummary(message: message)?.save()
+        }
+        if env["OTF_TEST_PAGE_PROBE"] == "1" {
+            Task { @MainActor in
+                while true {
+                    Bridge.shared.probe(pageProbe) { value in
+                        guard let text = value as? String,
+                              let found = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return }
+                        Task { await post("_page", found) }
+                    }
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        }
         if env["OTF_HEARTBEAT"] == "1" {
             // A blocked main thread ends the app at once, with every thread's stack in the
             // crash report, instead of leaving the test to wait for minutes.
@@ -74,6 +91,19 @@ enum SimulatorHooks {
             }
         }
     }
+
+    /// What the page itself holds: the rest, the timer, the water and what is ticked today.
+    private static let pageProbe = """
+    (function () {
+      var get = function (k) { return JSON.parse(localStorage.getItem(k) || 'null'); };
+      var s = get('otfSess'), t = get('otfTimer'), p = get('planner') || { tasks: [] }, d = new Date();
+      var day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      var w = p.tasks.filter(function (x) { return x.id === 'seed-water'; })[0];
+      return JSON.stringify({ restEnd: (s && s.restEnd) || 0, timer: !!(t && t.startedAt), paused: !!(t && t.pausedAt),
+        water: w ? ((w.history || {})[day] || 0) : 0,
+        done: p.tasks.filter(function (x) { return x.done || (x.history || {})[day]; }).map(function (x) { return x.title; }) });
+    })()
+    """
 
     /// Tells the stub which timer cards exist, so a test can see them without the Lock Screen.
     static func reportCards() async {
