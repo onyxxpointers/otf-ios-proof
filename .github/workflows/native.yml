@@ -154,11 +154,15 @@ jobs:
   proof:
     if: github.event_name == 'workflow_dispatch' && github.ref_name == 'claude/proof'
     runs-on: macos-26
+    outputs:
+      started: ${{ steps.started.outputs.started }}
     continue-on-error: true
     timeout-minutes: 75
     permissions:
       contents: read
     steps:
+      - id: started
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_"$XCODE"*.app | head -1)" && brew install xcodegen && xcodegen generate
@@ -199,8 +203,8 @@ jobs:
   # GitHub sometimes never assigns a Mac runner. Then wait and ask again, a limited number
   # of times. A new push cancels the wait.
   retry:
-    needs: mac
-    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.ref_name != 'claude/proof' && needs.mac.outputs.started != 'true' && fromJSON(inputs.attempt) < 8 }}
+    needs: [mac, proof]
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && fromJSON(inputs.attempt) < 8 && ((github.ref_name == 'claude/proof' && needs.proof.outputs.started != 'true') || (github.ref_name != 'claude/proof' && needs.mac.outputs.started != 'true')) }}
     runs-on: ubuntu-latest
     continue-on-error: true
     timeout-minutes: 40
